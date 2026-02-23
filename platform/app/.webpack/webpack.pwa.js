@@ -148,7 +148,7 @@ module.exports = (env, argv) => {
       // http2: true,
       // https: true,
       open: true,
-      port: OHIF_PORT,
+      port: 8899,
       client: {
         overlay: { errors: true, warnings: false },
       },
