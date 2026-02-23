@@ -550,6 +550,71 @@ export default function getToolbarModule({ servicesManager, extensionManager }: 
         };
       },
     },
+    {
+      name: 'evaluate.switchToHighRes',
+      evaluate: ({ viewportId }) => {
+        const displaySetUIDs = viewportGridService.getDisplaySetsUIDsForViewport(viewportId);
+        if (!displaySetUIDs?.length) {
+          return getDisabledState('No display set loaded');
+        }
+
+        const _hasImageType = (ds, value: string): boolean => {
+          const imageType = ds?.instances?.[0]?.ImageType ?? ds?.instance?.ImageType ?? null;
+          if (!imageType) return false;
+          const values = Array.isArray(imageType) ? imageType : String(imageType).split('\\');
+          return values.some(v => v.trim().toUpperCase() === value.toUpperCase());
+        };
+
+        const currentDisplaySets = displaySetUIDs.map(uid =>
+          displaySetService.getDisplaySetByUID(uid)
+        );
+
+        const lowDisplaySet = currentDisplaySets.find(ds => _hasImageType(ds, 'LOW'));
+        const highDisplaySet = currentDisplaySets.find(ds => _hasImageType(ds, 'HIGH'));
+
+        if (lowDisplaySet) {
+          // Viewport shows LOW → can swap to HIGH
+          const studyUID = lowDisplaySet.StudyInstanceUID;
+          const hasHighInStudy = displaySetService
+            .getActiveDisplaySets()
+            .filter(ds => ds.StudyInstanceUID === studyUID)
+            .some(ds => _hasImageType(ds, 'HIGH'));
+
+          if (!hasHighInStudy) {
+            return getDisabledState(
+              'No HIGH-resolution series found. Make sure both LOW and HIGH series are loaded.'
+            );
+          }
+
+          return {
+            disabled: false,
+            label: 'Load High Quality',
+            tooltip: 'Switch from preview to the high-resolution series',
+          };
+        }
+
+        if (highDisplaySet) {
+          // Viewport shows HIGH → can swap to LOW
+          const studyUID = highDisplaySet.StudyInstanceUID;
+          const hasLowInStudy = displaySetService
+            .getActiveDisplaySets()
+            .filter(ds => ds.StudyInstanceUID === studyUID)
+            .some(ds => _hasImageType(ds, 'LOW'));
+
+          if (!hasLowInStudy) {
+            return getDisabledState('No LOW-resolution preview series found in study.');
+          }
+
+          return {
+            disabled: false,
+            label: 'Load Preview',
+            tooltip: 'Switch from high-resolution to the preview series',
+          };
+        }
+
+        return getDisabledState('Current series has no LOW or HIGH resolution variant.');
+      },
+    },
   ];
 }
 

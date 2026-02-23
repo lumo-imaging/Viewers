@@ -1801,6 +1801,126 @@ function commandsModule({
 
       viewportGridService.setDisplaySetsForViewports(viewportsToUpdate);
     },
+    switchToHighRes: () => {
+      const viewportId = viewportGridService.getActiveViewportId();
+      const displaySetUIDs = viewportGridService.getDisplaySetsUIDsForViewport(viewportId);
+
+      if (!displaySetUIDs?.length) {
+        return;
+      }
+
+      const _hasImageType = (ds, value: string): boolean => {
+        const imageType = ds?.instances?.[0]?.ImageType ?? ds?.instance?.ImageType;
+        if (!imageType) {
+          return false;
+        }
+        const values = Array.isArray(imageType)
+          ? imageType
+          : String(imageType).split('\\');
+        return values.some(v => v.trim().toUpperCase() === value.toUpperCase());
+      };
+
+      const currentDisplaySets = displaySetUIDs.map(uid =>
+        displaySetService.getDisplaySetByUID(uid)
+      );
+
+      // Determine direction: LOW→HIGH or HIGH→LOW
+      const lowDisplaySet = currentDisplaySets.find(ds => _hasImageType(ds, 'LOW'));
+      const highDisplaySet = currentDisplaySets.find(ds => _hasImageType(ds, 'HIGH'));
+
+      let sourceDisplaySet, targetImageType, errorTitle, errorMessage;
+
+      if (lowDisplaySet) {
+        sourceDisplaySet = lowDisplaySet;
+        targetImageType = 'HIGH';
+        errorTitle = 'High-res series not found';
+        errorMessage = 'No HIGH-resolution series was found in this study.';
+      } else if (highDisplaySet) {
+        sourceDisplaySet = highDisplaySet;
+        targetImageType = 'LOW';
+        errorTitle = 'Preview series not found';
+        errorMessage = 'No LOW-resolution preview series was found in this study.';
+      } else {
+        uiNotificationService.show({
+          title: 'No compatible series',
+          message: 'The active viewport does not contain a LOW or HIGH resolution series.',
+          type: 'warning',
+          duration: 3000,
+        });
+        return;
+      }
+
+      const studyUID = sourceDisplaySet.StudyInstanceUID;
+      const targetDisplaySet = displaySetService
+        .getActiveDisplaySets()
+        .filter(ds => ds.StudyInstanceUID === studyUID)
+        .find(ds => _hasImageType(ds, targetImageType));
+
+      if (!targetDisplaySet) {
+        uiNotificationService.show({
+          title: errorTitle,
+          message: errorMessage,
+          type: 'warning',
+          duration: 3000,
+        });
+        return;
+      }
+
+      // Find the closest matching slice in the target series by ImagePositionPatient
+      const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
+      const currentIndex = viewport?.getCurrentImageIdIndex?.() ?? 0;
+
+      const sourceInstances = sourceDisplaySet.instances ?? [];
+      const targetInstances = targetDisplaySet.instances ?? [];
+      const currentInstance = sourceInstances[currentIndex];
+      const currentIPP = currentInstance?.ImagePositionPatient;
+
+      let targetIndex = 0;
+      if (currentIPP && Array.isArray(currentIPP) && targetInstances.length) {
+        const [cx, cy, cz] = (currentIPP as number[]).map(Number);
+        let minDist = Infinity;
+        targetInstances.forEach((inst, idx) => {
+          const ipp = inst?.ImagePositionPatient;
+          if (ipp && Array.isArray(ipp)) {
+            const [tx, ty, tz] = (ipp as number[]).map(Number);
+            const dist = Math.sqrt((tx - cx) ** 2 + (ty - cy) ** 2 + (tz - cz) ** 2);
+            if (dist < minDist) {
+              minDist = dist;
+              targetIndex = idx;
+            }
+          }
+        });
+      } else if (sourceInstances.length > 1 && targetInstances.length > 1) {
+        // Fallback: proportional mapping when no position data available
+        const ratio = currentIndex / (sourceInstances.length - 1);
+        targetIndex = Math.round(ratio * (targetInstances.length - 1));
+      }
+
+      const cineState = cineService.getState();
+      const currentCineState = cineState.cines?.[viewportId];
+      cineService.setCine({
+        id: viewportId,
+        frameRate: currentCineState?.frameRate ?? cineState.default?.frameRate ?? 24,
+        isPlaying: false,
+      });
+
+      viewportGridService.setDisplaySetsForViewports([
+        {
+          viewportId,
+          displaySetInstanceUIDs: displaySetUIDs.map(uid =>
+            uid === sourceDisplaySet.displaySetInstanceUID
+              ? targetDisplaySet.displaySetInstanceUID
+              : uid
+          ),
+          viewportOptions: {
+            initialImageOptions: {
+              index: targetIndex,
+              useOnce: true,
+            },
+          },
+        },
+      ]);
+    },
     undo: () => {
       DefaultHistoryMemo.undo();
     },
@@ -2474,6 +2594,7 @@ function commandsModule({
       commandFn: actions.deleteActiveAnnotation,
     },
     setDisplaySetsForViewports: actions.setDisplaySetsForViewports,
+    switchToHighRes: actions.switchToHighRes,
     undo: actions.undo,
     redo: actions.redo,
     interpolateLabelmap: actions.interpolateLabelmap,

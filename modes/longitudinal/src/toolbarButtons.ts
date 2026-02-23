@@ -704,6 +704,20 @@ const toolbarButtons: Button[] = [
   //     evaluate: 'evaluate.action',
   //   },
   // },
+  {
+    id: 'switchToHighRes',
+    uiType: 'ohif.toolButton',
+    props: {
+      icon: 'next-arrow',
+      label: 'Load High Quality',
+      tooltip: 'Switch from preview to the high-resolution series',
+      commands: {
+        commandName: 'switchToHighRes',
+        context: 'CORNERSTONE',
+      },
+      evaluate: 'evaluate.switchToHighRes',
+    },
+  },
 ];
 
 export default toolbarButtons;

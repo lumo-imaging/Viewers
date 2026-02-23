@@ -70,8 +70,18 @@ const extensionDependencies = {
   '@ohif/extension-dicom-video': '^3.0.1',
 };
 
+const _hasImageType = (ds, value: string): boolean => {
+  const imageType = ds?.instances?.[0]?.ImageType ?? ds?.instance?.ImageType;
+  if (!imageType) {
+    return false;
+  }
+  const values = Array.isArray(imageType) ? imageType : String(imageType).split('\\');
+  return values.some(v => v.trim().toUpperCase() === value.toUpperCase());
+};
+
 function modeFactory({ modeConfiguration }) {
   let _activatePanelTriggersSubscriptions = [];
+  let _highResFilterSubscription = null;
   return {
     // TODO: We're using this as a route segment
     // We should not be.
@@ -82,8 +92,13 @@ function modeFactory({ modeConfiguration }) {
      * Lifecycle hooks
      */
     onModeEnter: function ({ servicesManager, extensionManager, commandsManager }: withAppTypes) {
-      const { measurementService, toolbarService, toolGroupService, customizationService } =
-        servicesManager.services;
+      const {
+        measurementService,
+        toolbarService,
+        toolGroupService,
+        customizationService,
+        displaySetService,
+      } = servicesManager.services;
 
       measurementService.clearMeasurements();
 
@@ -98,6 +113,7 @@ function modeFactory({ modeConfiguration }) {
         'TrackballRotate',
         'WindowLevel',
         'Capture',
+        'switchToHighRes',
         'Layout',
         'Crosshairs',
         'MoreTools',
@@ -170,6 +186,30 @@ function modeFactory({ modeConfiguration }) {
         },
       });
 
+      // Hide HIGH-resolution display sets from the thumbnail panel.
+      // Only the LOW (preview) series should be visible in the series browser.
+      const _markHighResDisplaySets = ({ displaySetsAdded }) => {
+        displaySetsAdded?.forEach(ds => {
+          if (_hasImageType(ds, 'HIGH')) {
+            ds.excludeFromThumbnailBrowser = true;
+          }
+        });
+      };
+
+      // Apply to any display sets already loaded
+      displaySetService.getActiveDisplaySets().forEach(ds => {
+        if (_hasImageType(ds, 'HIGH')) {
+          ds.excludeFromThumbnailBrowser = true;
+        }
+      });
+
+      // Apply to display sets added in the future
+      const { unsubscribe } = displaySetService.subscribe(
+        displaySetService.EVENTS.DISPLAY_SETS_ADDED,
+        _markHighResDisplaySets
+      );
+      _highResFilterSubscription = unsubscribe;
+
       // // ActivatePanel event trigger for when a segmentation or measurement is added.
       // // Do not force activation so as to respect the state the user may have left the UI in.
       // _activatePanelTriggersSubscriptions = [
@@ -211,6 +251,9 @@ function modeFactory({ modeConfiguration }) {
 
       _activatePanelTriggersSubscriptions.forEach(sub => sub.unsubscribe());
       _activatePanelTriggersSubscriptions = [];
+
+      _highResFilterSubscription?.();
+      _highResFilterSubscription = null;
 
       uiDialogService.hideAll();
       uiModalService.hide();
