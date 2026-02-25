@@ -25,8 +25,6 @@ window.config = {
     // above, the number of requests can be go a lot higher.
     prefetch: 25,
   },
-  // Increase cache size to 3 GB to accommodate high-resolution DICOM series
-  maxCacheSize: 3 * 1024 * 1024 * 1024,
   // filterQueryParam: false,
   // Defines multi-monitor layouts
   multimonitor: [
@@ -89,7 +87,7 @@ window.config = {
       ],
     },
   ],
-  defaultDataSourceName: 'ohif',
+  defaultDataSourceName: 'dicomweb',
   /* Dynamic config allows user to pass "configUrl" query string this allows to load config without recompiling application. The regex will ensure valid configuration source */
   // dangerouslyUseDynamicConfig: {
   //   enabled: true,
@@ -103,7 +101,7 @@ window.config = {
   dataSources: [
     {
       namespace: '@ohif/extension-default.dataSourcesModule.dicomweb',
-      sourceName: 'ohif',
+      sourceName: 'dicomweb',
       configuration: {
         friendlyName: 'AWS S3 Static wado server',
         name: 'aws',
@@ -277,33 +275,21 @@ window.config = {
     // Could use services manager here to bring up a dialog/modal if needed.
     console.warn('test, navigate to https://ohif.org/');
   },
-  // segmentation: {
-  //   segmentLabel: {
-  //     enabledByDefault: true,
-  //     labelColor: [255, 255, 0, 1], // must be an array
-  //     hoverTimeout: 1,
-  //     background: 'rgba(100, 100, 100, 0.5)', // can be any valid css color
+  // whiteLabeling: {
+  //   createLogoComponentFn: function (React) {
+  //     return React.createElement(
+  //       'a',
+  //       {
+  //         target: '_self',
+  //         rel: 'noopener noreferrer',
+  //         className: 'text-purple-600 line-through',
+  //         href: '_X___IDC__LOGO__LINK___Y_',
+  //       },
+  //       React.createElement('img', {
+  //         src: './Logo.svg',
+  //         className: 'w-14 h-14',
+  //       })
+  //     );
   //   },
   // },
-  whiteLabeling: {
-    /* Optional: Should return a React component to be rendered in the "Logo" section of the application's Top Navigation bar */
-    createLogoComponentFn: function (React) {
-      return React.createElement(
-        'a',
-        {
-          target: '_self',
-          rel: 'noopener noreferrer',
-          className: 'text-purple-600 line-through',
-          href: '/',
-        },
-        React.createElement('img', {
-          src: '/assets/lumo.svg',
-          className: 'w-8 h-8',
-        })
-      );
-    },
-  },
-  investigationalUseDialog: {
-    option: 'never',
-  },
 };

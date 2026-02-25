@@ -3,12 +3,8 @@ import {
   StackViewport,
   VolumeViewport,
   utilities as csUtils,
-  Enums as CoreEnums,
   Types as CoreTypes,
   BaseVolumeViewport,
-  getRenderingEngines,
-  cache as cs3DCache,
-  imageLoadPoolManager,
 } from '@cornerstonejs/core';
 import {
   ToolGroupManager,
@@ -32,7 +28,6 @@ import {
 import { vec3, mat4 } from 'gl-matrix';
 import toggleImageSliceSync from './utils/imageSliceSync/toggleImageSliceSync';
 import { getFirstAnnotationSelected } from './utils/measurementServiceMappings/utils/selection';
-import { getViewportEnabledElement } from './utils/getViewportEnabledElement';
 import getActiveViewportEnabledElement from './utils/getActiveViewportEnabledElement';
 import toggleVOISliceSync from './utils/toggleVOISliceSync';
 import { usePositionPresentationStore, useSegmentationPresentationStore } from './stores';
@@ -41,9 +36,6 @@ import CornerstoneViewportDownloadForm from './utils/CornerstoneViewportDownload
 import { updateSegmentBidirectionalStats } from './utils/updateSegmentationStats';
 import { generateSegmentationCSVReport } from './utils/generateSegmentationCSVReport';
 import { getUpdatedViewportsForSegmentation } from './utils/hydrationUtils';
-import { SegmentationRepresentations } from '@cornerstonejs/tools/enums';
-import { isMeasurementWithinViewport } from './utils/isMeasurementWithinViewport';
-import { getCenterExtent } from './utils/getCenterExtent';
 
 const { DefaultHistoryMemo } = csUtils.HistoryMemo;
 const toggleSyncFunctions = {
@@ -68,14 +60,6 @@ const getLabelmapTools = ({ toolGroupService }) => {
     });
   });
   return labelmapTools;
-};
-
-const getPreviewTools = ({ toolGroupService }) => {
-  const labelmapTools = getLabelmapTools({ toolGroupService });
-
-  const previewTools = labelmapTools.filter(tool => tool.acceptPreview || tool.rejectPreview);
-
-  return previewTools;
 };
 
 const segmentAI = new ONNXSegmentationController({
@@ -103,7 +87,6 @@ let segmentAIEnabled = false;
 function commandsModule({
   servicesManager,
   commandsManager,
-  extensionManager,
 }: OhifTypes.Extensions.ExtensionParams): OhifTypes.Extensions.CommandsModule {
   const {
     viewportGridService,
@@ -125,10 +108,6 @@ function commandsModule({
     return getActiveViewportEnabledElement(viewportGridService);
   }
 
-  function _getViewportEnabledElement(viewportId: string) {
-    return getViewportEnabledElement(viewportId);
-  }
-
   function _getActiveViewportToolGroupId() {
     const viewport = _getActiveViewportEnabledElement();
     return toolGroupService.getToolGroupForViewport(viewport.id);
@@ -146,158 +125,7 @@ function commandsModule({
     };
   }
 
-  // Stores the cleanup fn for the auto-revert scroll listener when HIGH res is active.
-  // Cleared whenever the user manually triggers another swap or the listener fires.
-  let _highResScrollCleanup: (() => void) | null = null;
-
   const actions = {
-    jumpToMeasurementViewport: ({ annotationUID, measurement }) => {
-      cornerstoneTools.annotation.selection.setAnnotationSelected(annotationUID, true);
-      const { metadata } = measurement;
-
-      const activeViewportId = viewportGridService.getActiveViewportId();
-      // Finds the best viewport to jump to for showing the annotation view reference
-      // This may be different from active if there is a viewport already showing the display set.
-      const viewportId = cornerstoneViewportService.findNavigationCompatibleViewportId(
-        activeViewportId,
-        metadata
-      );
-      if (viewportId) {
-        const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
-        viewport.setViewReference(metadata);
-        viewport.render();
-
-        /**
-         * If the measurement is not visible inside the current viewport,
-         * we need to move the camera to the measurement.
-         */
-        if (!isMeasurementWithinViewport(viewport, measurement)) {
-          const camera = viewport.getCamera();
-          const { focalPoint: cameraFocalPoint, position: cameraPosition } = camera;
-          const { center, extent } = getCenterExtent(measurement);
-          const position = vec3.sub(vec3.create(), cameraPosition, cameraFocalPoint);
-          vec3.add(position, position, center);
-          viewport.setCamera({ focalPoint: center, position: position as any });
-          /** Zoom out if the measurement is too large */
-          const measurementSize = vec3.dist(extent.min, extent.max);
-          if (measurementSize > camera.parallelScale) {
-            const scaleFactor = measurementSize / camera.parallelScale;
-            viewport.setZoom(viewport.getZoom() / scaleFactor);
-          }
-          viewport.render();
-        }
-
-        return;
-      }
-
-      const { displaySetInstanceUID: referencedDisplaySetInstanceUID } = measurement;
-      if (!referencedDisplaySetInstanceUID) {
-        console.warn('ViewportGrid::No display set found in', measurement);
-        return;
-      }
-
-      // Finds the viewport to update to show the given displayset/orientation.
-      // This will choose a view already containing the measurement display set
-      // if possible, otherwise will fallback to the active.
-      const viewportToUpdate = cornerstoneViewportService.findUpdateableViewportConfiguration(
-        activeViewportId,
-        measurement
-      );
-
-      if (!viewportToUpdate) {
-        console.warn('Unable to find a viewport to show this in');
-        return;
-      }
-      const updatedViewports = hangingProtocolService.getViewportsRequireUpdate(
-        viewportToUpdate.viewportId,
-        referencedDisplaySetInstanceUID
-      );
-
-      if (!updatedViewports?.[0]) {
-        console.warn(
-          'ViewportGrid::Unable to navigate to viewport containing',
-          referencedDisplaySetInstanceUID
-        );
-        return;
-      }
-
-      updatedViewports[0].viewportOptions = viewportToUpdate.viewportOptions;
-
-      // Update stored position presentation
-      commandsManager.run('updateStoredPositionPresentation', {
-        viewportId: viewportToUpdate.viewportId,
-        displaySetInstanceUIDs: [referencedDisplaySetInstanceUID],
-        referencedImageId: measurement.referencedImageId,
-        options: {
-          ...measurement.metadata,
-        },
-      });
-
-      commandsManager.run('setDisplaySetsForViewports', { viewportsToUpdate: updatedViewports });
-    },
-
-    hydrateSecondaryDisplaySet: async ({ displaySet, viewportId }) => {
-      if (!displaySet) {
-        return;
-      }
-
-      if (displaySet.isOverlayDisplaySet) {
-        // update the previously stored segmentationPresentation with the new viewportId
-        // presentation so that when we put the referencedDisplaySet back in the viewport
-        // it will have the correct segmentation representation hydrated
-        commandsManager.runCommand('updateStoredSegmentationPresentation', {
-          displaySet,
-          type:
-            displaySet.Modality === 'SEG'
-              ? SegmentationRepresentations.Labelmap
-              : SegmentationRepresentations.Contour,
-        });
-      }
-
-      const referencedDisplaySetInstanceUID = displaySet.referencedDisplaySetInstanceUID;
-
-      const storePositionPresentation = refDisplaySet => {
-        // update the previously stored positionPresentation with the new viewportId
-        // presentation so that when we put the referencedDisplaySet back in the viewport
-        // it will be in the correct position zoom and pan
-        commandsManager.runCommand('updateStoredPositionPresentation', {
-          viewportId,
-          displaySetInstanceUIDs: [refDisplaySet.displaySetInstanceUID],
-        });
-      };
-
-      if (displaySet.Modality === 'SEG' || displaySet.Modality === 'RTSTRUCT') {
-        const referencedDisplaySet = displaySetService.getDisplaySetByUID(
-          referencedDisplaySetInstanceUID
-        );
-        storePositionPresentation(referencedDisplaySet);
-        return commandsManager.runCommand('loadSegmentationDisplaySetsForViewport', {
-          viewportId,
-          displaySetInstanceUIDs: [referencedDisplaySet.displaySetInstanceUID],
-        });
-      } else if (displaySet.Modality === 'SR') {
-        const results = commandsManager.runCommand('hydrateStructuredReport', {
-          displaySetInstanceUID: displaySet.displaySetInstanceUID,
-        });
-        const { SeriesInstanceUIDs } = results;
-        const referencedDisplaySets = displaySetService.getDisplaySetsForSeries(
-          SeriesInstanceUIDs[0]
-        );
-        referencedDisplaySets.forEach(storePositionPresentation);
-
-        if (referencedDisplaySets.length) {
-          actions.setDisplaySetsForViewports({
-            viewportsToUpdate: [
-              {
-                viewportId: viewportGridService.getActiveViewportId(),
-                displaySetInstanceUIDs: [referencedDisplaySets[0].displaySetInstanceUID],
-              },
-            ],
-          });
-        }
-        return results;
-      }
-    },
     runSegmentBidirectional: async ({ segmentationId, segmentIndex } = {}) => {
       // Get active segmentation if not specified
       const targetSegmentation =
@@ -418,11 +246,9 @@ function commandsModule({
         type,
       });
     },
-
-    /** Stores the changed position presentation */
     updateStoredPositionPresentation: ({
       viewportId,
-      displaySetInstanceUIDs,
+      displaySetInstanceUID,
       referencedImageId,
       options,
     }) => {
@@ -430,36 +256,22 @@ function commandsModule({
       const { positionPresentationStore, setPositionPresentation, getPositionPresentationId } =
         usePositionPresentationStore.getState();
 
-      // Look inside positionPresentationStore and find the key that includes ALL the displaySetInstanceUIDs
+      // Look inside positionPresentationStore and find the key that includes the displaySetInstanceUID
       // and the value has viewportId as activeViewportId.
-      let previousReferencedDisplaySetStoreKey;
-
-      if (
-        displaySetInstanceUIDs &&
-        Array.isArray(displaySetInstanceUIDs) &&
-        displaySetInstanceUIDs.length > 0
-      ) {
-        previousReferencedDisplaySetStoreKey = Object.entries(positionPresentationStore).find(
-          ([key, value]) => {
-            return (
-              displaySetInstanceUIDs.every(uid => key.includes(uid)) &&
-              value?.viewportId === viewportId
-            );
-          }
-        )?.[0];
-      }
+      const previousReferencedDisplaySetStoreKey = Object.entries(positionPresentationStore).find(
+        ([key, value]) => key.includes(displaySetInstanceUID) && value.viewportId === viewportId
+      )?.[0];
 
       // Create presentation data with referencedImageId and options if provided
-      const presentationData =
-        referencedImageId || options?.FrameOfReferenceUID
-          ? {
-              ...presentations.positionPresentation,
-              viewReference: {
-                referencedImageId,
-                ...options,
-              },
-            }
-          : presentations.positionPresentation;
+      const presentationData = referencedImageId
+        ? {
+            ...presentations.positionPresentation,
+            viewReference: {
+              referencedImageId,
+              ...options,
+            },
+          }
+        : presentations.positionPresentation;
 
       if (previousReferencedDisplaySetStoreKey) {
         setPositionPresentation(previousReferencedDisplaySetStoreKey, presentationData);
@@ -470,7 +282,7 @@ function commandsModule({
       // so we need to grab the positionPresentationId directly from the store,
       // Todo: this is really hacky, we should have a better way for this
       const positionPresentationId = getPositionPresentationId({
-        displaySetInstanceUIDs,
+        displaySetInstanceUIDs: [displaySetInstanceUID],
         viewportId,
       });
 
@@ -542,7 +354,7 @@ function commandsModule({
       });
 
       if (val !== undefined && val !== null) {
-        measurementService.update(uid, { ...measurement, label: val }, true);
+        measurementService.update(uid, { ...val }, true);
       }
     },
     /**
@@ -731,21 +543,9 @@ function commandsModule({
 
       viewportGridService.setActiveViewportId(viewportId);
     },
-    arrowTextCallback: async ({ callback, data }) => {
+    arrowTextCallback: async ({ callback }) => {
       const labelConfig = customizationService.getCustomization('measurementLabels');
       const renderContent = customizationService.getCustomization('ui.labellingComponent');
-
-      if (!labelConfig) {
-        const label = await callInputDialog({
-          uiDialogService,
-          title: 'Edit Arrow Text',
-          placeholder: data?.data?.label || 'Enter new text',
-          defaultValue: data?.data?.label || '',
-        });
-
-        callback?.(label);
-        return;
-      }
 
       const value = await callInputDialogAutoComplete({
         uiDialogService,
@@ -762,20 +562,10 @@ function commandsModule({
       viewports.forEach((_, index) => cineService.setCine({ id: index, isPlaying: false }));
     },
 
-    setViewportWindowLevel({
-      viewportId,
-      windowWidth,
-      windowCenter,
-      displaySetInstanceUID,
-    }: {
-      viewportId: string;
-      windowWidth: number;
-      windowCenter: number;
-      displaySetInstanceUID?: string;
-    }) {
+    setViewportWindowLevel({ viewportId, window, level }) {
       // convert to numbers
-      const windowWidthNum = Number(windowWidth);
-      const windowCenterNum = Number(windowCenter);
+      const windowWidthNum = Number(window);
+      const windowCenterNum = Number(level);
 
       // get actor from the viewport
       const renderingEngine = cornerstoneViewportService.getRenderingEngine();
@@ -783,28 +573,12 @@ function commandsModule({
 
       const { lower, upper } = csUtils.windowLevel.toLowHighRange(windowWidthNum, windowCenterNum);
 
-      if (viewport instanceof BaseVolumeViewport) {
-        const volumeId = actions.getVolumeIdForDisplaySet({
-          viewportId,
-          displaySetInstanceUID,
-        });
-        viewport.setProperties(
-          {
-            voiRange: {
-              upper,
-              lower,
-            },
-          },
-          volumeId
-        );
-      } else {
-        viewport.setProperties({
-          voiRange: {
-            upper,
-            lower,
-          },
-        });
-      }
+      viewport.setProperties({
+        voiRange: {
+          upper,
+          lower,
+        },
+      });
       viewport.render();
     },
     toggleViewportColorbar: ({ viewportId, displaySetInstanceUIDs, options = {} }) => {
@@ -853,18 +627,9 @@ function commandsModule({
 
       actions.setViewportWindowLevel({
         viewportId: activeViewport,
-        windowWidth: windowLevelPreset.window,
-        windowCenter: windowLevelPreset.level,
+        window: windowLevelPreset.window,
+        level: windowLevelPreset.level,
       });
-    },
-    getVolumeIdForDisplaySet: ({ viewportId, displaySetInstanceUID }) => {
-      const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
-      if (viewport instanceof BaseVolumeViewport) {
-        const volumeIds = viewport.getAllVolumeIds();
-        const volumeId = volumeIds.find(id => id.includes(displaySetInstanceUID));
-        return volumeId;
-      }
-      return null;
     },
     setToolEnabled: ({ toolName, toggle, toolGroupId }) => {
       const { viewports } = viewportGridService.getState();
@@ -954,7 +719,7 @@ function commandsModule({
         return;
       }
 
-      if (!toolGroup?.hasTool(toolName)) {
+      if (!toolGroup.hasTool(toolName)) {
         return;
       }
 
@@ -1004,28 +769,32 @@ function commandsModule({
         });
       }
     },
-    /**
-     * Rotates the viewport by `rotation` relative to its current rotation.
-     */
-    rotateViewportBy: ({ rotation, viewportId }: { rotation: number; viewportId?: string }) => {
-      actions._rotateViewport({ rotation, viewportId, rotationMode: 'apply' });
+    rotateViewport: ({ rotation }) => {
+      const enabledElement = _getActiveViewportEnabledElement();
+      if (!enabledElement) {
+        return;
+      }
+
+      const { viewport } = enabledElement;
+
+      if (viewport instanceof BaseVolumeViewport) {
+        const camera = viewport.getCamera();
+        const rotAngle = (rotation * Math.PI) / 180;
+        const rotMat = mat4.identity(new Float32Array(16));
+        mat4.rotate(rotMat, rotMat, rotAngle, camera.viewPlaneNormal);
+        const rotatedViewUp = vec3.transformMat4(vec3.create(), camera.viewUp, rotMat);
+        viewport.setCamera({ viewUp: rotatedViewUp as CoreTypes.Point3 });
+        viewport.render();
+      } else if (viewport.getRotation !== undefined) {
+        const presentation = viewport.getViewPresentation();
+        const { rotation: currentRotation } = presentation;
+        const newRotation = (currentRotation + rotation + 360) % 360;
+        viewport.setViewPresentation({ rotation: newRotation });
+        viewport.render();
+      }
     },
-    /**
-     * Sets the viewport rotation to an absolute value `rotation`.
-     */
-    setViewportRotation: ({ rotation, viewportId }: { rotation: number; viewportId?: string }) => {
-      actions._rotateViewport({ rotation, viewportId, rotationMode: 'set' });
-    },
-    flipViewportHorizontal: ({
-      viewportId,
-      newValue = 'toggle',
-    }: {
-      viewportId?: string;
-      newValue?: 'toggle' | boolean;
-    }) => {
-      const enabledElement = viewportId
-        ? _getViewportEnabledElement(viewportId)
-        : _getActiveViewportEnabledElement();
+    flipViewportHorizontal: () => {
+      const enabledElement = _getActiveViewportEnabledElement();
 
       if (!enabledElement) {
         return;
@@ -1033,27 +802,12 @@ function commandsModule({
 
       const { viewport } = enabledElement;
 
-      let flipHorizontal: boolean;
-      if (newValue === 'toggle') {
-        const { flipHorizontal: currentHorizontalFlip } = viewport.getCamera();
-        flipHorizontal = !currentHorizontalFlip;
-      } else {
-        flipHorizontal = newValue;
-      }
-
-      viewport.setCamera({ flipHorizontal });
+      const { flipHorizontal } = viewport.getCamera();
+      viewport.setCamera({ flipHorizontal: !flipHorizontal });
       viewport.render();
     },
-    flipViewportVertical: ({
-      viewportId,
-      newValue = 'toggle',
-    }: {
-      viewportId?: string;
-      newValue?: 'toggle' | boolean;
-    }) => {
-      const enabledElement = viewportId
-        ? _getViewportEnabledElement(viewportId)
-        : _getActiveViewportEnabledElement();
+    flipViewportVertical: () => {
+      const enabledElement = _getActiveViewportEnabledElement();
 
       if (!enabledElement) {
         return;
@@ -1061,14 +815,8 @@ function commandsModule({
 
       const { viewport } = enabledElement;
 
-      let flipVertical: boolean;
-      if (newValue === 'toggle') {
-        const { flipVertical: currentVerticalFlip } = viewport.getCamera();
-        flipVertical = !currentVerticalFlip;
-      } else {
-        flipVertical = newValue;
-      }
-      viewport.setCamera({ flipVertical });
+      const { flipVertical } = viewport.getCamera();
+      viewport.setCamera({ flipVertical: !flipVertical });
       viewport.render();
     },
     invertViewport: ({ element }) => {
@@ -1271,7 +1019,7 @@ function commandsModule({
 
       const toolGroup = toolGroupService.getToolGroupForViewport(viewportId);
 
-      if (!toolGroup?.hasTool(toolName)) {
+      if (!toolGroup.hasTool(toolName)) {
         return;
       }
 
@@ -1441,9 +1189,6 @@ function commandsModule({
     },
     /**
      * Creates a labelmap for the active viewport
-     *
-     * The created labelmap will be registered as a display set and also added
-     * as a segmentation representation to the viewport.
      */
     createLabelmapForViewport: async ({ viewportId, options = {} }) => {
       const { viewportGridService, displaySetService, segmentationService } =
@@ -1464,7 +1209,6 @@ function commandsModule({
 
       const displaySet = displaySetService.getDisplaySetByUID(displaySetInstanceUID);
 
-      // This will create the segmentation and register it as a display set
       const generatedSegmentationId = await segmentationService.createLabelmapForDisplaySet(
         displaySet,
         {
@@ -1481,7 +1225,6 @@ function commandsModule({
         }
       );
 
-      // Also add the segmentation representation to the viewport
       await segmentationService.addSegmentationRepresentation(viewportId, {
         segmentationId,
         type: Enums.SegmentationRepresentations.Labelmap,
@@ -1807,348 +1550,6 @@ function commandsModule({
 
       viewportGridService.setDisplaySetsForViewports(viewportsToUpdate);
     },
-    switchToHighRes: () => {
-      // Clean up any pending auto-revert listener from a previous HIGH-res load
-      _highResScrollCleanup?.();
-      _highResScrollCleanup = null;
-
-      const viewportId = viewportGridService.getActiveViewportId();
-      const displaySetUIDs = viewportGridService.getDisplaySetsUIDsForViewport(viewportId);
-
-      if (!displaySetUIDs?.length) {
-        return;
-      }
-
-      const _hasImageType = (ds, value: string): boolean => {
-        const imageType = ds?.instances?.[0]?.ImageType ?? ds?.instance?.ImageType;
-        if (!imageType) {
-          return false;
-        }
-        const values = Array.isArray(imageType)
-          ? imageType
-          : String(imageType).split('\\');
-        return values.some(v => v.trim().toUpperCase() === value.toUpperCase());
-      };
-
-      const currentDisplaySets = displaySetUIDs.map(uid =>
-        displaySetService.getDisplaySetByUID(uid)
-      );
-
-      // Determine direction: LOW→HIGH or HIGH→LOW
-      const lowDisplaySet = currentDisplaySets.find(ds => _hasImageType(ds, 'LOW'));
-      const highDisplaySet = currentDisplaySets.find(ds => _hasImageType(ds, 'HIGH'));
-
-      let sourceDisplaySet, targetImageType, errorTitle, errorMessage;
-
-      if (lowDisplaySet) {
-        sourceDisplaySet = lowDisplaySet;
-        targetImageType = 'HIGH';
-        errorTitle = 'High-res series not found';
-        errorMessage = 'No HIGH-resolution series was found in this study.';
-      } else if (highDisplaySet) {
-        sourceDisplaySet = highDisplaySet;
-        targetImageType = 'LOW';
-        errorTitle = 'Preview series not found';
-        errorMessage = 'No LOW-resolution preview series was found in this study.';
-      } else {
-        uiNotificationService.show({
-          title: 'No compatible series',
-          message: 'The active viewport does not contain a LOW or HIGH resolution series.',
-          type: 'warning',
-          duration: 3000,
-        });
-        return;
-      }
-
-      const studyUID = sourceDisplaySet.StudyInstanceUID;
-      const targetDisplaySet = displaySetService
-        .getActiveDisplaySets()
-        .filter(ds => ds.StudyInstanceUID === studyUID)
-        .find(ds => _hasImageType(ds, targetImageType));
-
-      if (!targetDisplaySet) {
-        uiNotificationService.show({
-          title: errorTitle,
-          message: errorMessage,
-          type: 'warning',
-          duration: 3000,
-        });
-        return;
-      }
-
-      // ── 1. Find current frame index from the live Cornerstone viewport ──────
-      const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
-      const currentIndex = viewport?.getCurrentImageIdIndex?.() ?? 0;
-
-      // ── 2. Compute best matching frame in target series ──────────────────────
-      const sourceInstances = sourceDisplaySet.instances ?? [];
-      const targetInstances = targetDisplaySet.instances ?? [];
-      const currentInstance = sourceInstances[currentIndex];
-      const currentIPP = currentInstance?.ImagePositionPatient;
-
-      let targetIndex = 0;
-      if (currentIPP && Array.isArray(currentIPP) && targetInstances.length) {
-        const [cx, cy, cz] = (currentIPP as number[]).map(Number);
-        let minDist = Infinity;
-        targetInstances.forEach((inst, idx) => {
-          const ipp = inst?.ImagePositionPatient;
-          if (ipp && Array.isArray(ipp)) {
-            const [tx, ty, tz] = (ipp as number[]).map(Number);
-            const dist = Math.sqrt((tx - cx) ** 2 + (ty - cy) ** 2 + (tz - cz) ** 2);
-            if (dist < minDist) {
-              minDist = dist;
-              targetIndex = idx;
-            }
-          }
-        });
-      } else if (sourceInstances.length > 1 && targetInstances.length > 1) {
-        const ratio = currentIndex / (sourceInstances.length - 1);
-        targetIndex = Math.round(ratio * (targetInstances.length - 1));
-      }
-
-      // ── 3. Pre-seed positionPresentationStore for the target display set ─────
-      // CornerstoneViewportService checks positionPresentation.viewReference.referencedImageId
-      // BEFORE initialImageOptions. If the target series was previously viewed, its old
-      // cached position would override targetIndex. We update the cache with the correct
-      // referencedImageId so the right frame is shown after the swap.
-      const targetImageId = (targetDisplaySet.imageIds as string[] | undefined)?.[targetIndex];
-      const viewportState = viewportGridService.getViewportState(viewportId);
-      const currentPresentationId =
-        viewportState?.viewportOptions?.presentationIds?.positionPresentationId;
-      if (currentPresentationId && targetImageId) {
-        const targetPresentationId = currentPresentationId.replace(
-          sourceDisplaySet.displaySetInstanceUID,
-          targetDisplaySet.displaySetInstanceUID
-        );
-        const { positionPresentationStore, setPositionPresentation } =
-          usePositionPresentationStore.getState();
-        const sourcePres = positionPresentationStore[currentPresentationId];
-        setPositionPresentation(targetPresentationId, {
-          viewportType: sourcePres?.viewportType ?? 'stack',
-          viewReference: { referencedImageId: targetImageId },
-          viewPresentation: sourcePres?.viewPresentation,
-          initialImageIndex: targetIndex,
-          viewportId,
-        });
-      }
-
-      // ── 4. Stop cine ─────────────────────────────────────────────────────────
-      const cineState = cineService.getState();
-      const currentCineState = cineState.cines?.[viewportId];
-      cineService.setCine({
-        id: viewportId,
-        frameRate: currentCineState?.frameRate ?? cineState.default?.frameRate ?? 24,
-        isPlaying: false,
-      });
-
-      // ── 5. Swap display set in viewport ──────────────────────────────────────
-      viewportGridService.setDisplaySetsForViewports([
-        {
-          viewportId,
-          displaySetInstanceUIDs: displaySetUIDs.map(uid =>
-            uid === sourceDisplaySet.displaySetInstanceUID
-              ? targetDisplaySet.displaySetInstanceUID
-              : uid
-          ),
-          viewportOptions: {
-            initialImageOptions: { index: targetIndex, useOnce: true },
-          },
-        },
-      ]);
-
-      // ── 6. Evict source series from cache to free memory for the target ───────
-      setTimeout(() => {
-        const sourceImageIds: string[] = (sourceDisplaySet.imageIds as string[]) ?? [];
-        sourceImageIds.forEach(imageId => {
-          try {
-            cs3DCache.removeImageLoadObject(imageId);
-          } catch {
-            // image was not in cache
-          }
-        });
-      }, 500);
-
-      // ── 7. Register PRE_STACK_NEW_IMAGE listener to auto-revert HIGH→LOW ─────────
-      // PRE_STACK_NEW_IMAGE fires inside setImageIdIndex, BEFORE the image load
-      // is queued — for every navigation method (wheel, keyboard, scrollbar, API).
-      // The listener stays active through the entire HIGH→LOW transition (not just
-      // the first scroll tick) because setDisplaySetsForViewports is an async React
-      // state update — the HIGH viewport stays live for ~50-200ms after the call.
-      // Every PRE_STACK_NEW_IMAGE fire during this window cancels the load request.
-      // The _swapInitiated flag ensures the full swap logic only runs once.
-      // The listener is removed only after VIEWPORT_DATA_CHANGED confirms the LOW
-      // viewport is live — the only reliable signal that the HIGH viewport is gone.
-      if (targetImageType === 'HIGH') {
-        const element = viewport?.element;
-        if (element) {
-          let _swapInitiated = false;
-          let _vdcUnsubscribe: (() => void) | null = null;
-
-          const onPreStackNewImage = (event: Event) => {
-            // ── Always: cancel load requests for this HIGH frame ────────────────
-            // This runs on EVERY scroll tick during the transition, not just the first.
-            const highImageIds: string[] = (targetDisplaySet.imageIds as string[]) ?? [];
-            const highImageIdSet = new Set(highImageIds);
-            highImageIds.forEach(imageId => {
-              try { cs3DCache.removeImageLoadObject(imageId); } catch { /* not cached */ }
-            });
-            imageLoadPoolManager.filterRequests(
-              details =>
-                !highImageIdSet.has(
-                  (details.additionalDetails as { imageId?: string })?.imageId
-                )
-            );
-            // Second pass: catches any addRequest call queued after triggerEvent returns
-            setTimeout(() => {
-              imageLoadPoolManager.filterRequests(
-                details =>
-                  !highImageIdSet.has(
-                    (details.additionalDetails as { imageId?: string })?.imageId
-                  )
-              );
-            }, 0);
-
-            // ── First fire only: trigger the swap ──────────────────────────────
-            if (_swapInitiated) return;
-            _swapInitiated = true;
-
-            // Get the index the user is navigating TO from the event detail
-            const detail = (event as CustomEvent).detail ?? {};
-            const highIndex =
-              detail.imageIdIndex ??
-              detail.newImageIdIndex ??
-              cornerstoneViewportService
-                .getCornerstoneViewport(viewportId)
-                ?.getCurrentImageIdIndex?.() ??
-              0;
-
-            // Compute matching LOW frame by IPP / proportional fallback
-            const highInstances = targetDisplaySet.instances ?? [];
-            const lowInstances = sourceDisplaySet.instances ?? [];
-            const highIPP = highInstances[highIndex]?.ImagePositionPatient;
-
-            let revertIndex = 0;
-            if (highIPP && Array.isArray(highIPP) && lowInstances.length) {
-              const [cx, cy, cz] = (highIPP as number[]).map(Number);
-              let minDist = Infinity;
-              lowInstances.forEach((inst, idx) => {
-                const ipp = inst?.ImagePositionPatient;
-                if (ipp && Array.isArray(ipp)) {
-                  const [tx, ty, tz] = (ipp as number[]).map(Number);
-                  const d = Math.sqrt((tx - cx) ** 2 + (ty - cy) ** 2 + (tz - cz) ** 2);
-                  if (d < minDist) { minDist = d; revertIndex = idx; }
-                }
-              });
-            } else if (highInstances.length > 1 && lowInstances.length > 1) {
-              revertIndex = Math.round(
-                (highIndex / (highInstances.length - 1)) * (lowInstances.length - 1)
-              );
-            }
-
-            // Pre-seed positionPresentationStore for LOW so the right frame is shown
-            const revertImageId =
-              (sourceDisplaySet.imageIds as string[] | undefined)?.[revertIndex];
-            const highViewportState = viewportGridService.getViewportState(viewportId);
-            const highPresentationId =
-              highViewportState?.viewportOptions?.presentationIds?.positionPresentationId;
-            if (highPresentationId && revertImageId) {
-              const lowPresentationId = highPresentationId.replace(
-                targetDisplaySet.displaySetInstanceUID,
-                sourceDisplaySet.displaySetInstanceUID
-              );
-              const { positionPresentationStore, setPositionPresentation } =
-                usePositionPresentationStore.getState();
-              const highPres = positionPresentationStore[highPresentationId];
-              setPositionPresentation(lowPresentationId, {
-                viewportType: highPres?.viewportType ?? 'stack',
-                viewReference: { referencedImageId: revertImageId },
-                viewPresentation: highPres?.viewPresentation,
-                initialImageIndex: revertIndex,
-                viewportId,
-              });
-            }
-
-            // Stop cine
-            const cs2 = cineService.getState();
-            const cs2c = cs2.cines?.[viewportId];
-            cineService.setCine({
-              id: viewportId,
-              frameRate: cs2c?.frameRate ?? cs2.default?.frameRate ?? 24,
-              isPlaying: false,
-            });
-
-            // Swap HIGH → LOW (async React state update)
-            const currentHighUIDs = viewportGridService.getDisplaySetsUIDsForViewport(viewportId);
-            viewportGridService.setDisplaySetsForViewports([
-              {
-                viewportId,
-                displaySetInstanceUIDs: currentHighUIDs.map(uid =>
-                  uid === targetDisplaySet.displaySetInstanceUID
-                    ? sourceDisplaySet.displaySetInstanceUID
-                    : uid
-                ),
-                viewportOptions: {
-                  initialImageOptions: { index: revertIndex, useOnce: true },
-                },
-              },
-            ]);
-
-            // Remove the navigation-blocker listener once the LOW viewport is live.
-            // VIEWPORT_DATA_CHANGED fires after Cornerstone applies the new display set
-            // (after async React re-render + setViewportData) — the only reliable signal
-            // that the HIGH viewport is gone and normal navigation can resume.
-            const { unsubscribe } = cornerstoneViewportService.subscribe(
-              cornerstoneViewportService.EVENTS.VIEWPORT_DATA_CHANGED,
-              ({ viewportId: vId }) => {
-                if (vId !== viewportId) return;
-                const activeUIDs = viewportGridService.getDisplaySetsUIDsForViewport(viewportId);
-                if (!activeUIDs?.includes(targetDisplaySet.displaySetInstanceUID)) {
-                  // LOW is now the active series — safe to unblock navigation
-                  element.removeEventListener(
-                    CoreEnums.Events.PRE_STACK_NEW_IMAGE,
-                    onPreStackNewImage
-                  );
-                  _highResScrollCleanup = null;
-                  _vdcUnsubscribe = null;
-                  unsubscribe();
-                }
-              }
-            );
-            _vdcUnsubscribe = unsubscribe;
-          };
-
-          // Gate: wait for the first IMAGE_RENDERED before arming the listener.
-          // All setup-related setImageIdIndex calls (setStack + setPresentations)
-          // fire BEFORE IMAGE_RENDERED, so arming after first render guarantees
-          // only genuine user navigation triggers the auto-revert.
-          const onFirstRender = () => {
-            element.removeEventListener(CoreEnums.Events.IMAGE_RENDERED, onFirstRender);
-
-            // Cancel any prefetch requests for the HIGH series immediately after first render.
-            // StackPrefetch queues nearby-frame requests right after IMAGE_RENDERED;
-            // for large HIGH-res images even 2–3 prefetched frames can exceed cache limits.
-            const highImageIdSet = new Set((targetDisplaySet.imageIds as string[]) ?? []);
-            imageLoadPoolManager.filterRequests(
-              details =>
-                details.type !== 'prefetch' ||
-                !highImageIdSet.has(
-                  (details.additionalDetails as { imageId?: string })?.imageId
-                )
-            );
-
-            element.addEventListener(CoreEnums.Events.PRE_STACK_NEW_IMAGE, onPreStackNewImage);
-          };
-
-          element.addEventListener(CoreEnums.Events.IMAGE_RENDERED, onFirstRender);
-          _highResScrollCleanup = () => {
-            element.removeEventListener(CoreEnums.Events.IMAGE_RENDERED, onFirstRender);
-            element.removeEventListener(CoreEnums.Events.PRE_STACK_NEW_IMAGE, onPreStackNewImage);
-            _vdcUnsubscribe?.();
-            _vdcUnsubscribe = null;
-          };
-        }
-      }
-    },
     undo: () => {
       DefaultHistoryMemo.undo();
     },
@@ -2179,62 +1580,6 @@ function commandsModule({
         }
       });
     },
-    toggleSegmentLabel: () => {
-      const toolName = cornerstoneTools.SegmentLabelTool.toolName;
-      const toolGroupIds = toolGroupService.getToolGroupIds();
-
-      const isOn = toolGroupIds.some(toolGroupId => {
-        const toolGroup = cornerstoneTools.ToolGroupManager.getToolGroup(toolGroupId);
-        const mode = toolGroup.getToolInstance(toolName)?.mode;
-        return mode === 'Active';
-      });
-
-      toolGroupIds.forEach(toolGroupId => {
-        const toolGroup = cornerstoneTools.ToolGroupManager.getToolGroup(toolGroupId);
-        if (isOn) {
-          toolGroup.setToolDisabled(toolName);
-        } else {
-          toolGroup.setToolActive(toolName);
-        }
-      });
-    },
-    /**
-     * Used to sync the apps initial state with the config file settings.
-     *
-     * Will mutate the tools object of the given tool group and add the segmentLabelTool to the proper place.
-     *
-     * Use it before initializing the toolGroup with the tools.
-     */
-    initializeSegmentLabelTool: ({ tools }) => {
-      const appConfig = extensionManager.appConfig;
-      const segmentLabelConfig = appConfig.segmentation?.segmentLabel;
-
-      if (segmentLabelConfig?.enabledByDefault) {
-        const activeTools = tools?.active ?? [];
-        activeTools.push({
-          toolName: toolNames.SegmentLabel,
-          configuration: {
-            hoverTimeout: segmentLabelConfig?.hoverTimeout ?? 1,
-            color: segmentLabelConfig?.labelColor,
-            background: segmentLabelConfig?.background,
-          },
-        });
-
-        tools.active = activeTools;
-        return tools;
-      }
-
-      const disabledTools = tools?.disabled ?? [];
-      disabledTools.push({
-        toolName: toolNames.SegmentLabel,
-        configuration: {
-          hoverTimeout: segmentLabelConfig?.hoverTimeout ?? 1,
-          color: segmentLabelConfig?.labelColor,
-        },
-      });
-      tools.disabled = disabledTools;
-      return tools;
-    },
     toggleUseCenterSegmentIndex: ({ toggle }) => {
       let labelmapTools = getLabelmapTools({ toolGroupService });
       labelmapTools = labelmapTools.filter(tool => !tool.toolName.includes('Eraser'));
@@ -2246,15 +1591,14 @@ function commandsModule({
       });
     },
     _handlePreviewAction: action => {
+      const labelmapTools = getLabelmapTools({ toolGroupService });
       const { viewport } = _getActiveViewportEnabledElement();
-      const previewTools = getPreviewTools({ toolGroupService });
+      const activeTools = labelmapTools.filter(
+        tool => tool.mode === 'Active' || tool.mode === 'Enabled'
+      );
 
-      previewTools.forEach(tool => {
-        try {
-          tool[`${action}Preview`]();
-        } catch (error) {
-          console.debug('Error accepting preview for tool', tool.toolName);
-        }
+      activeTools.forEach(tool => {
+        tool[`${action}Preview`]();
       });
 
       if (segmentAI.enabled) {
@@ -2381,9 +1725,6 @@ function commandsModule({
       const { segmentationService } = servicesManager.services;
       const { activeViewportId } = viewportGridService.getState();
       const activeSegmentation = segmentationService.getActiveSegmentation(activeViewportId);
-      if (!activeSegmentation) {
-        return;
-      }
       segmentationService.addSegment(activeSegmentation.segmentationId);
     },
     loadSegmentationDisplaySetsForViewport: ({ viewportId, displaySetInstanceUIDs }) => {
@@ -2393,162 +1734,11 @@ function commandsModule({
         displaySetInstanceUIDs,
       });
 
-      actions.setDisplaySetsForViewports({
-        viewportsToUpdate: updatedViewports.map(viewport => ({
+      updatedViewports.forEach(viewport => {
+        viewportGridService.setDisplaySetsForViewport({
           viewportId: viewport.viewportId,
           displaySetInstanceUIDs: viewport.displaySetInstanceUIDs,
-        })),
-      });
-    },
-    setViewportOrientation: ({ viewportId, orientation }) => {
-      const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
-
-      if (!viewport || viewport.type !== CoreEnums.ViewportType.ORTHOGRAPHIC) {
-        console.warn('Orientation can only be set on volume viewports');
-        return;
-      }
-
-      // Get display sets for this viewport to verify at least one is reconstructable
-      const displaySetUIDs = viewportGridService.getDisplaySetsUIDsForViewport(viewportId);
-      const displaySets = displaySetUIDs.map(uid => displaySetService.getDisplaySetByUID(uid));
-
-      if (!displaySets.some(ds => ds.isReconstructable)) {
-        console.warn('Cannot change orientation: No reconstructable display sets in viewport');
-        return;
-      }
-
-      viewport.setOrientation(orientation);
-      viewport.render();
-
-      // update the orientation in the viewport info
-      const viewportInfo = cornerstoneViewportService.getViewportInfo(viewportId);
-      viewportInfo.setOrientation(orientation);
-    },
-    /**
-     * Toggles the horizontal flip state of the viewport.
-     */
-    toggleViewportHorizontalFlip: ({ viewportId }: { viewportId?: string } = {}) => {
-      actions.flipViewportHorizontal({ viewportId, newValue: 'toggle' });
-    },
-
-    /**
-     * Explicitly sets the horizontal flip state of the viewport.
-     */
-    setViewportHorizontalFlip: ({
-      flipped,
-      viewportId,
-    }: {
-      flipped: boolean;
-      viewportId?: string;
-    }) => {
-      actions.flipViewportHorizontal({ viewportId, newValue: flipped });
-    },
-
-    /**
-     * Toggles the vertical flip state of the viewport.
-     */
-    toggleViewportVerticalFlip: ({ viewportId }: { viewportId?: string } = {}) => {
-      actions.flipViewportVertical({ viewportId, newValue: 'toggle' });
-    },
-
-    /**
-     * Explicitly sets the vertical flip state of the viewport.
-     */
-    setViewportVerticalFlip: ({
-      flipped,
-      viewportId,
-    }: {
-      flipped: boolean;
-      viewportId?: string;
-    }) => {
-      actions.flipViewportVertical({ viewportId, newValue: flipped });
-    },
-    /**
-     * Internal helper to rotate or set absolute rotation for a viewport.
-     */
-    _rotateViewport: ({
-      rotation,
-      viewportId,
-      rotationMode = 'apply',
-    }: {
-      rotation: number;
-      viewportId?: string;
-      rotationMode?: 'apply' | 'set';
-    }) => {
-      const enabledElement = viewportId
-        ? _getViewportEnabledElement(viewportId)
-        : _getActiveViewportEnabledElement();
-
-      if (!enabledElement) {
-        return;
-      }
-
-      const { viewport } = enabledElement;
-
-      if (viewport instanceof BaseVolumeViewport) {
-        const camera = viewport.getCamera();
-        const rotAngle = (rotation * Math.PI) / 180;
-        const rotMat = mat4.identity(new Float32Array(16));
-        mat4.rotate(rotMat, rotMat, rotAngle, camera.viewPlaneNormal);
-        const rotatedViewUp = vec3.transformMat4(vec3.create(), camera.viewUp, rotMat);
-        viewport.setCamera({ viewUp: rotatedViewUp as CoreTypes.Point3 });
-        viewport.render();
-        return;
-      }
-
-      if (viewport.getRotation !== undefined) {
-        const { rotation: currentRotation } = viewport.getViewPresentation();
-        const newRotation =
-          rotationMode === 'apply'
-            ? (currentRotation + rotation + 360) % 360
-            : (() => {
-                // In 'set' mode, account for the effect horizontal/vertical flips
-                // have on the perceived rotation direction. A single flip mirrors
-                // the image and inverses rotation direction, while two flips
-                // restore the original parity. We therefore invert the rotation
-                // angle when an odd number of flips are applied so that the
-                // requested absolute rotation matches the user expectation.
-                const { flipHorizontal = false, flipVertical = false } =
-                  viewport.getViewPresentation();
-
-                const flipsParity = (flipHorizontal ? 1 : 0) + (flipVertical ? 1 : 0);
-                const effectiveRotation = flipsParity % 2 === 1 ? -rotation : rotation;
-
-                return (effectiveRotation + 360) % 360;
-              })();
-        viewport.setViewPresentation({ rotation: newRotation });
-        viewport.render();
-      }
-    },
-    startRecordingForAnnotationGroup: () => {
-      cornerstoneTools.AnnotationTool.startGroupRecording();
-    },
-    endRecordingForAnnotationGroup: () => {
-      cornerstoneTools.AnnotationTool.endGroupRecording();
-    },
-    triggerCreateAnnotationMemo: ({
-      annotation,
-      FrameOfReferenceUID,
-      options,
-    }: {
-      annotation: ToolTypes.Annotation;
-      FrameOfReferenceUID: string;
-      options: { newAnnotation?: boolean; deleting?: boolean };
-    }): void => {
-      const { newAnnotation, deleting } = options;
-      const renderingEngines = getRenderingEngines();
-      const viewports = renderingEngines.flatMap(re => re.getViewports());
-      const validViewport = viewports.find(
-        vp => vp.getFrameOfReferenceUID() === FrameOfReferenceUID
-      );
-
-      if (!validViewport) {
-        return;
-      }
-
-      cornerstoneTools.AnnotationTool.createAnnotationMemo(validViewport.element, annotation, {
-        newAnnotation,
-        deleting,
+        });
       });
     },
   };
@@ -2588,7 +1778,9 @@ function commandsModule({
     updateMeasurement: {
       commandFn: actions.updateMeasurement,
     },
-    jumpToMeasurement: actions.jumpToMeasurement,
+    jumpToMeasurement: {
+      commandFn: actions.jumpToMeasurement,
+    },
     removeMeasurement: {
       commandFn: actions.removeMeasurement,
     },
@@ -2620,16 +1812,12 @@ function commandsModule({
       commandFn: actions.setToolEnabled,
     },
     rotateViewportCW: {
-      commandFn: actions.rotateViewportBy,
+      commandFn: actions.rotateViewport,
       options: { rotation: 90 },
     },
     rotateViewportCCW: {
-      commandFn: actions.rotateViewportBy,
+      commandFn: actions.rotateViewport,
       options: { rotation: -90 },
-    },
-    rotateViewportCWSet: {
-      commandFn: actions.setViewportRotation,
-      options: { rotation: 90 },
     },
     incrementActiveViewport: {
       commandFn: actions.changeActiveViewport,
@@ -2639,18 +1827,10 @@ function commandsModule({
       options: { direction: -1 },
     },
     flipViewportHorizontal: {
-      commandFn: actions.toggleViewportHorizontalFlip,
+      commandFn: actions.flipViewportHorizontal,
     },
     flipViewportVertical: {
-      commandFn: actions.toggleViewportVerticalFlip,
-    },
-    setViewportHorizontalFlip: {
-      commandFn: actions.setViewportHorizontalFlip,
-      options: { flipped: true },
-    },
-    setViewportVerticalFlip: {
-      commandFn: actions.setViewportVerticalFlip,
-      options: { flipped: true },
+      commandFn: actions.flipViewportVertical,
     },
     invertViewport: {
       commandFn: actions.invertViewport,
@@ -2822,7 +2002,6 @@ function commandsModule({
       commandFn: actions.deleteActiveAnnotation,
     },
     setDisplaySetsForViewports: actions.setDisplaySetsForViewports,
-    switchToHighRes: actions.switchToHighRes,
     undo: actions.undo,
     redo: actions.redo,
     interpolateLabelmap: actions.interpolateLabelmap,
@@ -2842,15 +2021,6 @@ function commandsModule({
     decreaseBrushSize: actions.decreaseBrushSize,
     addNewSegment: actions.addNewSegment,
     loadSegmentationDisplaySetsForViewport: actions.loadSegmentationDisplaySetsForViewport,
-    setViewportOrientation: actions.setViewportOrientation,
-    hydrateSecondaryDisplaySet: actions.hydrateSecondaryDisplaySet,
-    getVolumeIdForDisplaySet: actions.getVolumeIdForDisplaySet,
-    triggerCreateAnnotationMemo: actions.triggerCreateAnnotationMemo,
-    startRecordingForAnnotationGroup: actions.startRecordingForAnnotationGroup,
-    endRecordingForAnnotationGroup: actions.endRecordingForAnnotationGroup,
-    toggleSegmentLabel: actions.toggleSegmentLabel,
-    jumpToMeasurementViewport: actions.jumpToMeasurementViewport,
-    initializeSegmentLabelTool: actions.initializeSegmentLabelTool,
   };
 
   return {

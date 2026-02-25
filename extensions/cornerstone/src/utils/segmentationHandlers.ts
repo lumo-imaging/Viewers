@@ -9,19 +9,12 @@ export function setupSegmentationDataModifiedHandler({
   customizationService,
   commandsManager,
 }) {
-  // A flag to indicate if the event is unsubscribed to. This is important because
-  // the debounced callback does an await and in that period of time the event may have
-  // been unsubscribed.
-  let isUnsubscribed = false;
-  const { unsubscribe: debouncedUnsubscribe } = segmentationService.subscribeDebounced(
+  const { unsubscribe } = segmentationService.subscribeDebounced(
     segmentationService.EVENTS.SEGMENTATION_DATA_MODIFIED,
     async ({ segmentationId }) => {
-
-      const disableUpdateSegmentationStats = customizationService.getCustomization('panelSegmentation.disableUpdateSegmentationStats');
-
       const segmentation = segmentationService.getSegmentation(segmentationId);
 
-      if (!segmentation || disableUpdateSegmentationStats) {
+      if (!segmentation) {
         return;
       }
 
@@ -49,7 +42,7 @@ export function setupSegmentationDataModifiedHandler({
         readableText,
       });
 
-      if (!isUnsubscribed && updatedSegmentation) {
+      if (updatedSegmentation) {
         segmentationService.addOrUpdateSegmentation({
           segmentationId,
           segments: updatedSegmentation.segments,
@@ -59,10 +52,6 @@ export function setupSegmentationDataModifiedHandler({
     1000
   );
 
-  const unsubscribe = () => {
-    isUnsubscribed = true;
-    debouncedUnsubscribe();
-  };
   return { unsubscribe };
 }
 

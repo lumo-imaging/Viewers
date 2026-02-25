@@ -11,7 +11,6 @@ import { isDisplaySetFromUrl, sopInstanceLocation } from './custom-attribute/isD
 import numberOfDisplaySetsWithImages from './custom-attribute/numberOfDisplaySetsWithImages';
 import seriesDescriptionsFromDisplaySets from './custom-attribute/seriesDescriptionsFromDisplaySets';
 import uuidv4 from '../../utils/uuidv4';
-import { getUniqueAttributeFromList } from './lib/getUniqueAttributeFromList';
 
 type Protocol = HangingProtocol.Protocol | HangingProtocol.ProtocolGenerator;
 
@@ -78,15 +77,15 @@ export default class HangingProtocolService extends PubSubService {
     },
     ModalitiesInStudy: {
       name: 'Gets the array of the modalities for the series',
-      callback: metadata => {
-        if (metadata.ModalitiesInStudy?.length > 0) {
-          return metadata.ModalitiesInStudy;
-        }
-        if (Array.isArray(metadata.series)) {
-          return getUniqueAttributeFromList(metadata.series, 'Modality');
-        }
-        return [];
-      },
+      callback: metadata =>
+        metadata.ModalitiesInStudy ??
+        (metadata.series || []).reduce((prev, curr) => {
+          const { Modality } = curr;
+          if (Modality && prev.indexOf(Modality) == -1) {
+            prev.push(Modality);
+          }
+          return prev;
+        }, []),
     },
     isReconstructable: {
       name: 'Checks if the display set is reconstructable',
@@ -1065,11 +1064,6 @@ export default class HangingProtocolService extends PubSubService {
         throw new Error(`Can't find applicable stage ${protocol.id} ${options?.stageIndex}`);
       }
       this.stageIndex = stage as number;
-
-      if (this.protocol?.callbacks?.onStageChange) {
-        this._commandsManager.run(this.protocol.callbacks.onStageChange);
-      }
-
       this._updateViewports(options);
     } catch (error) {
       console.log(error);
@@ -1361,7 +1355,7 @@ export default class HangingProtocolService extends PubSubService {
     const { StudyInstanceUID: activeStudyUID } = this.activeStudy;
     viewport.displaySets.forEach(displaySetOptions => {
       const { id, matchedDisplaySetsIndex = 0 } = displaySetOptions;
-      const reuseDisplaySetUIDs =
+      const reuseDisplaySetUID =
         id && displaySetSelectorMap[`${activeStudyUID}:${id}:${matchedDisplaySetsIndex || 0}`];
       const viewportDisplaySetMain = this.displaySetMatchDetails.get(id);
 
@@ -1372,17 +1366,14 @@ export default class HangingProtocolService extends PubSubService {
       );
 
       // Use the display set provided instead
-      if (reuseDisplaySetUIDs) {
-        reuseDisplaySetUIDs.forEach(reuseDisplaySetUID => {
-          // This display set should have already been validated
-          const displaySetInfo: HangingProtocol.DisplaySetInfo = {
-            displaySetInstanceUID: reuseDisplaySetUID,
-            displaySetOptions,
-          };
+      if (reuseDisplaySetUID) {
+        // This display set should have already been validated
+        const displaySetInfo: HangingProtocol.DisplaySetInfo = {
+          displaySetInstanceUID: reuseDisplaySetUID,
+          displaySetOptions,
+        };
 
-          displaySetsInfo.push(displaySetInfo);
-        });
-
+        displaySetsInfo.push(displaySetInfo);
         return;
       }
 
@@ -1392,7 +1383,7 @@ export default class HangingProtocolService extends PubSubService {
         const { displaySetInstanceUID } = viewportDisplaySet;
 
         const displaySetInfo: HangingProtocol.DisplaySetInfo = {
-          displaySetInstanceUID: displaySetInstanceUID,
+          displaySetInstanceUID,
           displaySetOptions,
         };
 
@@ -1485,16 +1476,14 @@ export default class HangingProtocolService extends PubSubService {
     const { displaySetService } = this._servicesManager.services;
     const { displaySetSelectorMap } = options;
     if (displaySetSelectorMap) {
-      Object.entries(displaySetSelectorMap).forEach(([key, displaySetInstanceUIDs]) => {
-        displaySetInstanceUIDs.forEach(displaySetInstanceUID => {
-          const displaySet = displaySetService.getDisplaySetByUID(displaySetInstanceUID);
+      Object.entries(displaySetSelectorMap).forEach(([key, displaySetInstanceUID]) => {
+        const displaySet = displaySetService.getDisplaySetByUID(displaySetInstanceUID);
 
-          if (!displaySet) {
-            throw new Error(
-              `The displaySetInstanceUID ${displaySetInstanceUID} is not found in the displaySetService`
-            );
-          }
-        });
+        if (!displaySet) {
+          throw new Error(
+            `The displaySetInstanceUID ${displaySetInstanceUID} is not found in the displaySetService`
+          );
+        }
       });
     }
   }

@@ -25,7 +25,6 @@ const PROXY_PATH_REWRITE_TO = process.env.PROXY_PATH_REWRITE_TO;
 
 // Add port constant
 const OHIF_PORT = Number(process.env.OHIF_PORT || 3000);
-const OHIF_OPEN = process.env.OHIF_OPEN !== 'false';
 
 export default defineConfig({
   source: {
@@ -94,6 +93,8 @@ export default defineConfig({
       '@hooks': path.resolve(__dirname, './platform/app/src/hooks'),
       '@routes': path.resolve(__dirname, './platform/app/src/routes'),
       '@state': path.resolve(__dirname, './platform/app/src/state'),
+      'dicom-microscopy-viewer':
+        'dicom-microscopy-viewer/dist/dynamic-import/dicomMicroscopyViewer.min.js',
     },
   },
   output: {
@@ -123,6 +124,14 @@ export default defineConfig({
         from: path.resolve(PUBLIC_DIR, APP_CONFIG),
         to: 'app-config.js',
       },
+      // Copy Dicom Microscopy Viewer files
+      {
+        from: path.resolve(__dirname, 'node_modules/dicom-microscopy-viewer/dist/dynamic-import'),
+        to: DIST_DIR,
+        globOptions: {
+          ignore: ['**/*.min.js.map'],
+        },
+      },
     ],
   },
   html: {
@@ -133,7 +142,7 @@ export default defineConfig({
   },
   server: {
     port: OHIF_PORT,
-    open: OHIF_OPEN,
+    open: true,
     // Configure proxy
     proxy: {
       '/dicomweb': {

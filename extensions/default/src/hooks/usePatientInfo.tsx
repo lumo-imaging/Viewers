@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
-import { utils, useSystem } from '@ohif/core';
+import { utils } from '@ohif/core';
 
 const { formatPN, formatDate } = utils;
 
-function usePatientInfo() {
-  const { servicesManager } = useSystem();
+function usePatientInfo(servicesManager: AppTypes.ServicesManager) {
   const { displaySetService } = servicesManager.services;
 
   const [patientInfo, setPatientInfo] = useState({

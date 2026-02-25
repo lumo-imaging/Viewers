@@ -20,25 +20,7 @@ export default {
       contentF: ({ referenceInstance }) => referenceInstance.SeriesDescription,
     },
   ],
-  'viewportOverlay.topRight': [
-    {
-      id: 'PreviewModeWarning',
-      inheritsFrom: 'ohif.overlayItem',
-      label: '',
-      title: 'This series is a low-resolution preview',
-      color: 'text-yellow-300',
-      condition: ({ referenceInstance }) => {
-        if (!referenceInstance?.ImageType) {
-          return false;
-        }
-        const values = Array.isArray(referenceInstance.ImageType)
-          ? referenceInstance.ImageType
-          : String(referenceInstance.ImageType).split('\\');
-        return values.some(v => v.trim().toUpperCase() === 'LOW');
-      },
-      contentF: () => '⚠ Preview Mode',
-    },
-  ],
+  'viewportOverlay.topRight': [],
   'viewportOverlay.bottomLeft': [
     {
       id: 'WindowLevel',
