@@ -1,3 +1,4 @@
+import { hotkeys } from '@ohif/core';
 import i18n from 'i18next';
 
 import { id } from './id';
@@ -8,7 +9,7 @@ const ohif = {
   sopClassHandler: '@ohif/extension-default.sopClassHandlerModule.stack',
   hangingProtocols: '@ohif/extension-default.hangingProtocolModule.default',
   leftPanel: '@ohif/extension-default.panelModule.seriesList',
-  rightPanel: '@ohif/extension-dicom-microscopy.panelModule.measure',
+  rightPanel: '@ohif/extension-default.panelModule.measure',
 };
 
 export const cornerstone = {
@@ -37,6 +38,8 @@ const extensionDependencies = {
 
 function modeFactory({ modeConfiguration }) {
   return {
+    // TODO: We're using this as a route segment
+    // We should not be.
     id,
     routeName: 'microscopy',
     displayName: i18n.t('Modes:Microscopy'),
@@ -44,27 +47,17 @@ function modeFactory({ modeConfiguration }) {
     /**
      * Lifecycle hooks
      */
-    onModeEnter: ({ servicesManager }: withAppTypes) => {
+    onModeEnter: ({ servicesManager, extensionManager, commandsManager }: withAppTypes) => {
       const { toolbarService } = servicesManager.services;
 
-      toolbarService.register(toolbarButtons);
-      toolbarService.updateSection('primary', ['MeasurementTools', 'dragPan', 'TagBrowser']);
-
-      toolbarService.updateSection('MeasurementTools', [
-        'line',
-        'point',
-        'polygon',
-        'circle',
-        'box',
-        'freehandpolygon',
-        'freehandline',
-      ]);
+      toolbarService.addButtons(toolbarButtons);
+      toolbarService.createButtonSection('primary', ['MeasurementTools', 'dragPan', 'TagBrowser']);
     },
 
     onModeExit: ({ servicesManager }: withAppTypes) => {
       const { toolbarService, uiDialogService, uiModalService } = servicesManager.services;
 
-      uiDialogService.hideAll();
+      uiDialogService.dismissAll();
       uiModalService.hide();
       toolbarService.reset();
     },
@@ -86,16 +79,17 @@ function modeFactory({ modeConfiguration }) {
     routes: [
       {
         path: 'microscopy',
+        /*init: ({ servicesManager, extensionManager }) => {
+          //defaultViewerRouteInit
+        },*/
         layoutTemplate: ({ location, servicesManager }) => {
           return {
             id: ohif.layout,
             props: {
               leftPanels: [ohif.leftPanel],
-              leftPanelResizable: true,
               leftPanelClosed: true, // we have problem with rendering thumbnails for microscopy images
-              // rightPanelClosed: true, // we do not have the save microscopy measurements yet
-              rightPanels: [ohif.rightPanel],
-              rightPanelResizable: true,
+              rightPanelClosed: true, // we do not have the save microscopy measurements yet
+              rightPanels: ['@ohif/extension-dicom-microscopy.panelModule.measure'],
               viewports: [
                 {
                   namespace: '@ohif/extension-dicom-microscopy.viewportModule.microscopy-dicom',
@@ -103,7 +97,6 @@ function modeFactory({ modeConfiguration }) {
                     // Share the sop class handler with cornerstone version of it
                     '@ohif/extension-cornerstone.sopClassHandlerModule.DicomMicroscopySopClassHandler',
                     '@ohif/extension-dicom-microscopy.sopClassHandlerModule.DicomMicroscopySRSopClassHandler',
-                    '@ohif/extension-dicom-microscopy.sopClassHandlerModule.DicomMicroscopyANNSopClassHandler',
                   ],
                 },
                 {
@@ -121,14 +114,15 @@ function modeFactory({ modeConfiguration }) {
       },
     ],
     extensions: extensionDependencies,
-    hangingProtocol: 'default',
+    hangingProtocol: ['default'],
+
     sopClassHandlers: [
       '@ohif/extension-cornerstone.sopClassHandlerModule.DicomMicroscopySopClassHandler',
       '@ohif/extension-dicom-microscopy.sopClassHandlerModule.DicomMicroscopySRSopClassHandler',
-      '@ohif/extension-dicom-microscopy.sopClassHandlerModule.DicomMicroscopyANNSopClassHandler',
       dicomvideo.sopClassHandler,
       dicompdf.sopClassHandler,
     ],
+    hotkeys: [...hotkeys.defaults.hotkeyBindings],
     ...modeConfiguration,
   };
 }

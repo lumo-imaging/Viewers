@@ -1,3 +1,4 @@
+import React from 'react';
 import { DicomMetadataStore } from '@ohif/core';
 
 /**
@@ -10,13 +11,15 @@ async function createReportAsync({
   reportType = 'measurement',
 }: withAppTypes) {
   const { displaySetService, uiNotificationService, uiDialogService } = servicesManager.services;
+  const loadingDialogId = uiDialogService.create({
+    showOverlay: true,
+    isDraggable: false,
+    centralize: true,
+    content: Loading,
+  });
 
   try {
     const naturalizedReport = await getReport();
-
-    if (!naturalizedReport) {
-      return;
-    }
 
     // The "Mode" route listens for DicomMetadataStore changes
     // When a new instance is added, it listens and
@@ -42,8 +45,12 @@ async function createReportAsync({
     });
     throw new Error(`Failed to store ${reportType}. Error: ${error.message || 'Unknown error'}`);
   } finally {
-    uiDialogService.hide('loading-dialog');
+    uiDialogService.dismiss({ id: loadingDialogId });
   }
+}
+
+function Loading() {
+  return <div className="text-primary-active">Loading...</div>;
 }
 
 export default createReportAsync;

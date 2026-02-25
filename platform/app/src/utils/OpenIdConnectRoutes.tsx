@@ -1,5 +1,5 @@
 import React from 'react';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router';
 import CallbackPage from '../routes/CallbackPage';
 import SignoutCallbackComponent from '../routes/SignoutCallbackComponent';
@@ -44,7 +44,7 @@ const initUserManager = (oidc, routerBasename) => {
     post_logout_redirect_uri: _makeAbsoluteIfNecessary(post_logout_redirect_uri, baseUri),
   });
 
-  const client = firstOpenIdClient.response_type === 'code' ? NextClient : LegacyClient;
+  const client = firstOpenIdClient.useAuthorizationCodeFlow ? NextClient: LegacyClient
 
   return client(openIdConnectConfiguration);
 };
@@ -94,7 +94,7 @@ function LoginComponent(userManager) {
 }
 
 function OpenIdConnectRoutes({ oidc, routerBasename, userAuthenticationService }) {
-  const userManager = useMemo(() => initUserManager(oidc, routerBasename), [oidc, routerBasename]);
+  const userManager = initUserManager(oidc, routerBasename);
 
   const getAuthorizationHeader = () => {
     const user = userAuthenticationService.getUser();
@@ -110,10 +110,8 @@ function OpenIdConnectRoutes({ oidc, routerBasename, userAuthenticationService }
     };
   };
 
-  const handleUnauthenticated = () => {
-    // Note: Don't await the redirect. If you make this component async it
-    // causes a react error before redirect as it returns a promise of a component rather than a component.
-    userManager.signinRedirect();
+  const handleUnauthenticated = async () => {
+    await userManager.signinRedirect();
 
     // return null because this is used in a react component
     return null;
@@ -145,19 +143,6 @@ function OpenIdConnectRoutes({ oidc, routerBasename, userAuthenticationService }
       getAuthorizationHeader,
       handleUnauthenticated,
     });
-  }, []);
-
-  useEffect(() => {
-    const userLoadedHandler = user => {
-      userAuthenticationService.setUser(user);
-    };
-
-    userManager.events.addUserLoaded(userLoadedHandler);
-
-    // Cleanup on component unmount.
-    return () => {
-      userManager.events.removeUserLoaded(userLoadedHandler);
-    };
   }, []);
 
   const oidcAuthority = oidc[0].authority;

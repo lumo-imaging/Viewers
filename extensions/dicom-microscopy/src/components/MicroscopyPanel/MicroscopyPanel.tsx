@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { callInputDialog } from '@ohif/extension-default';
 import { ExtensionManager, CommandsManager, DicomMetadataStore } from '@ohif/core';
-import { DataRow } from '@ohif/ui-next';
+import { MeasurementTable } from '@ohif/ui';
 import { withTranslation, WithTranslation } from 'react-i18next';
 import { EVENTS as MicroscopyEvents } from '../../services/MicroscopyService';
 import dcmjs from 'dcmjs';
+import callInputDialog from '../../utils/callInputDialog';
 import constructSR from '../../utils/constructSR';
 import { saveByteArray } from '../../utils/saveByteArray';
+import { Separator } from '@ohif/ui-next';
 
 let saving = false;
 const { datasetToBuffer } = dcmjs.data;
@@ -56,6 +57,9 @@ interface IMicroscopyPanelProps extends WithTranslation {
   servicesManager: AppTypes.ServicesManager;
   extensionManager: ExtensionManager;
   commandsManager: CommandsManager;
+  renderHeader?: boolean;
+  getCloseIcon?: PropTypes.func;
+  tab: PropTypes.object;
 }
 
 /**
@@ -139,8 +143,12 @@ function MicroscopyPanel(props: IMicroscopyPanelProps) {
       uiDialogService,
       title: 'Enter description of the Series',
       defaultValue: '',
-      onSave: (value: string) => {
-        saveFunction(value);
+      callback: (value: string, action: string) => {
+        switch (action) {
+          case 'save': {
+            saveFunction(value);
+          }
+        }
       },
     });
   };
@@ -324,38 +332,32 @@ function MicroscopyPanel(props: IMicroscopyPanelProps) {
 
   return (
     <>
+      {props.renderHeader && (
+        <>
+          <div className="bg-primary-dark flex select-none rounded-t pt-1.5 pb-[2px]">
+            <div className="flex h-[24px] w-full cursor-pointer select-none justify-center self-center text-[14px]">
+              <div className="text-primary-active flex grow cursor-pointer select-none justify-center self-center text-[13px]">
+                <span>{props.tab.label}</span>
+              </div>
+            </div>
+
+            {props.getCloseIcon()}
+          </div>
+          <Separator orientation="horizontal" className="bg-black" thickness="2px" />
+        </>
+      )}{' '}
       <div
         className="ohif-scrollbar overflow-y-auto overflow-x-hidden"
         data-cy={'measurements-panel'}
       >
-        <div className="flex flex-col">
-          {data.map(item => (
-            <DataRow
-              key={item.uid}
-              number={item.index + 1}
-              title={item.label}
-              isSelected={item.isActive}
-              onSelect={() => onMeasurementItemClickHandler({ uid: item.uid })}
-              details={{
-                primary: item.displayText,
-                secondary: [],
-              }}
-              isVisible={true}
-              onToggleVisibility={() => {}}
-              isLocked={false}
-              onToggleLocked={() => {}}
-              onRename={() =>
-                onMeasurementItemEditHandler({ uid: item.uid, isActive: item.isActive })
-              }
-              onDelete={() =>
-                onMeasurementDeleteHandler({ uid: item.uid, isActive: item.isActive })
-              }
-              onColor={() => {}}
-              disableEditing={false}
-              description={item.displayText.join(', ')}
-            />
-          ))}
-        </div>
+        <MeasurementTable
+          title="Measurements"
+          servicesManager={props.servicesManager}
+          data={data}
+          onClick={onMeasurementItemClickHandler}
+          onEdit={onMeasurementItemEditHandler}
+          onDelete={onMeasurementDeleteHandler}
+        />
       </div>
     </>
   );

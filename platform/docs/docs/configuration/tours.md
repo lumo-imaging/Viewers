@@ -1,8 +1,6 @@
 ---
 sidebar_position: 3
 sidebar_label: Tours
-title: Configuring Tours in OHIF
-summary: Guide to implementing interactive guided tours in OHIF using Shepherd.js, including detailed configuration options, step definitions, customization parameters, and examples for creating effective user onboarding experiences.
 ---
 
 # Configuring Tours in OHIF with Shepherd.js
@@ -15,38 +13,61 @@ Tours allow you to provide step-by-step guidance to users, explaining different 
 
 ### Adding a Tour to your Configuration
 
-Here's how you can add a tour to your configuration file:
+Here’s an example of adding a tour to your configuration file:
 
 ```javascript
 window.config = {
-  customizationService: {
-    'ohif.tours': {
-      $set: [
+  tours: [
+    {
+      id: 'basicViewerTour',
+      route: '/viewer',
+      steps: [
         {
-          id: 'basicViewerTour',
-          route: '/viewer',
-          steps: [
+          id: 'scroll',
+          title: 'Scrolling Through Images',
+          text: 'You can scroll through the images using the mouse wheel or scrollbar.',
+          attachTo: {
+            element: '.viewport-element',
+            on: 'top',
+          },
+          advanceOn: {
+            selector: '.cornerstone-viewport-element',
+            event: 'CORNERSTONE_TOOLS_MOUSE_WHEEL',
+          },
+        },
+        {
+          id: 'zoom',
+          title: 'Zooming In and Out',
+          text: 'You can zoom the images using the right click.',
+          attachTo: {
+            element: '.viewport-element',
+            on: 'left',
+          },
+          advanceOn: {
+            selector: '.cornerstone-viewport-element',
+            event: 'CORNERSTONE_TOOLS_MOUSE_UP',
+          },
+        },
+        // Add more steps as needed
+      ],
+      tourOptions: {
+        useModalOverlay: true,
+        defaultStepOptions: {
+          buttons: [
             {
-              id: 'zoom',
-              title: 'Zooming In and Out',
-              text: 'You can zoom the images using the right click.',
-              attachTo: {
-                element: '.viewport-element',
-                on: 'left',
+              text: 'Skip all',
+              action() {
+                this.complete();
               },
-              advanceOn: {
-                selector: '.cornerstone-viewport-element',
-                event: 'CORNERSTONE_TOOLS_MOUSE_UP',
-              },
+              secondary: true,
             },
           ],
         },
-      ],
+      },
     },
-  },
+  ],
 };
 ```
-
 
 ## Explanation of Parameters
 

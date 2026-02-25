@@ -1,5 +1,3 @@
-import { toolNames as SRToolNames } from '@ohif/extension-cornerstone-dicom-sr';
-
 const colours = {
   'viewport-0': 'rgb(200, 0, 0)',
   'viewport-1': 'rgb(200, 200, 0)',
@@ -12,7 +10,13 @@ const colorsByOrientation = {
   coronal: 'rgb(0, 200, 0)',
 };
 
-function initDefaultToolGroup(extensionManager, toolGroupService, commandsManager, toolGroupId) {
+function initDefaultToolGroup(
+  extensionManager,
+  toolGroupService,
+  commandsManager,
+  toolGroupId,
+  modeLabelConfig
+) {
   const utilityModule = extensionManager.getModuleEntry(
     '@ohif/extension-cornerstone.utilityModule.tools'
   );
@@ -31,12 +35,9 @@ function initDefaultToolGroup(extensionManager, toolGroupService, commandsManage
       },
       {
         toolName: toolNames.Zoom,
-        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }, { numTouchPoints: 2 }],
+        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }],
       },
-      {
-        toolName: toolNames.StackScroll,
-        bindings: [{ mouseButton: Enums.MouseBindings.Wheel }, { numTouchPoints: 3 }],
-      },
+      { toolName: toolNames.StackScrollMouseWheel, bindings: [] },
     ],
     passive: [
       { toolName: toolNames.Length },
@@ -44,22 +45,25 @@ function initDefaultToolGroup(extensionManager, toolGroupService, commandsManage
         toolName: toolNames.ArrowAnnotate,
         configuration: {
           getTextCallback: (callback, eventDetails) => {
-            commandsManager.runCommand('arrowTextCallback', {
-              callback,
-              eventDetails,
-            });
+            if (modeLabelConfig) {
+              callback(' ');
+            } else {
+              commandsManager.runCommand('arrowTextCallback', {
+                callback,
+                eventDetails,
+              });
+            }
           },
           changeTextCallback: (data, eventDetails, callback) => {
-            commandsManager.runCommand('arrowTextCallback', {
-              callback,
-              data,
-              eventDetails,
-            });
+            if (modeLabelConfig === undefined) {
+              commandsManager.runCommand('arrowTextCallback', {
+                callback,
+                data,
+                eventDetails,
+              });
+            }
           },
         },
-      },
-      {
-        toolName: toolNames.SegmentBidirectional,
       },
       { toolName: toolNames.Bidirectional },
       { toolName: toolNames.DragProbe },
@@ -71,6 +75,7 @@ function initDefaultToolGroup(extensionManager, toolGroupService, commandsManage
       { toolName: toolNames.Angle },
       { toolName: toolNames.CobbAngle },
       { toolName: toolNames.Magnify },
+      { toolName: toolNames.SegmentationDisplay },
       { toolName: toolNames.CalibrationLine },
       {
         toolName: toolNames.PlanarFreehandContourSegmentation,
@@ -84,10 +89,7 @@ function initDefaultToolGroup(extensionManager, toolGroupService, commandsManage
       { toolName: toolNames.LivewireContour },
       { toolName: toolNames.WindowLevelRegion },
     ],
-    enabled: [
-      { toolName: toolNames.ImageOverlayViewer },
-      { toolName: toolNames.ReferenceLines },
-    ],
+    enabled: [{ toolName: toolNames.ImageOverlayViewer }, { toolName: toolNames.ReferenceLines }],
     disabled: [
       {
         toolName: toolNames.AdvancedMagnify,
@@ -95,9 +97,7 @@ function initDefaultToolGroup(extensionManager, toolGroupService, commandsManage
     ],
   };
 
-  const updatedTools = commandsManager.run('initializeSegmentLabelTool', { tools });
-
-  toolGroupService.createToolGroupAndAddTools(toolGroupId, updatedTools);
+  toolGroupService.createToolGroupAndAddTools(toolGroupId, tools);
 }
 
 function initSRToolGroup(extensionManager, toolGroupService) {
@@ -139,12 +139,11 @@ function initSRToolGroup(extensionManager, toolGroupService) {
           {
             mouseButton: Enums.MouseBindings.Secondary,
           },
-          { numTouchPoints: 2 },
         ],
       },
       {
-        toolName: toolNames.StackScroll,
-        bindings: [{ mouseButton: Enums.MouseBindings.Wheel }, { numTouchPoints: 3 }],
+        toolName: toolNames.StackScrollMouseWheel,
+        bindings: [],
       },
     ],
     passive: [
@@ -156,10 +155,17 @@ function initSRToolGroup(extensionManager, toolGroupService) {
       { toolName: SRToolNames.SRPlanarFreehandROI },
       { toolName: SRToolNames.SRRectangleROI },
       { toolName: toolNames.WindowLevelRegion },
+      {
+        toolName: SRToolNames.SRPlanarFreehandContourSegmentation,
+        configuration: {
+          displayOnePointAsCrosshairs: true,
+        },
+      },
     ],
     enabled: [
       {
         toolName: SRToolNames.DICOMSRDisplay,
+        bindings: [],
       },
     ],
     // disabled
@@ -169,7 +175,7 @@ function initSRToolGroup(extensionManager, toolGroupService) {
   toolGroupService.createToolGroupAndAddTools(toolGroupId, tools);
 }
 
-function initMPRToolGroup(extensionManager, toolGroupService, commandsManager) {
+function initMPRToolGroup(extensionManager, toolGroupService, commandsManager, modeLabelConfig) {
   const utilityModule = extensionManager.getModuleEntry(
     '@ohif/extension-cornerstone.utilityModule.tools'
   );
@@ -191,12 +197,9 @@ function initMPRToolGroup(extensionManager, toolGroupService, commandsManager) {
       },
       {
         toolName: toolNames.Zoom,
-        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }, { numTouchPoints: 2 }],
+        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }],
       },
-      {
-        toolName: toolNames.StackScroll,
-        bindings: [{ mouseButton: Enums.MouseBindings.Wheel }, { numTouchPoints: 3 }],
-      },
+      { toolName: toolNames.StackScrollMouseWheel, bindings: [] },
     ],
     passive: [
       { toolName: toolNames.Length },
@@ -204,17 +207,23 @@ function initMPRToolGroup(extensionManager, toolGroupService, commandsManager) {
         toolName: toolNames.ArrowAnnotate,
         configuration: {
           getTextCallback: (callback, eventDetails) => {
-            commandsManager.runCommand('arrowTextCallback', {
-              callback,
-              eventDetails,
-            });
+            if (modeLabelConfig) {
+              callback('');
+            } else {
+              commandsManager.runCommand('arrowTextCallback', {
+                callback,
+                eventDetails,
+              });
+            }
           },
           changeTextCallback: (data, eventDetails, callback) => {
-            commandsManager.runCommand('arrowTextCallback', {
-              callback,
-              data,
-              eventDetails,
-            });
+            if (modeLabelConfig === undefined) {
+              commandsManager.runCommand('arrowTextCallback', {
+                callback,
+                data,
+                eventDetails,
+              });
+            }
           },
         },
       },
@@ -228,8 +237,7 @@ function initMPRToolGroup(extensionManager, toolGroupService, commandsManager) {
       { toolName: toolNames.Angle },
       { toolName: toolNames.CobbAngle },
       { toolName: toolNames.PlanarFreehandROI },
-      { toolName: toolNames.SplineROI },
-      { toolName: toolNames.LivewireContour },
+      { toolName: toolNames.SegmentationDisplay },
       { toolName: toolNames.WindowLevelRegion },
       {
         toolName: toolNames.PlanarFreehandContourSegmentation,
@@ -293,11 +301,11 @@ function initVolume3DToolGroup(extensionManager, toolGroupService) {
       },
       {
         toolName: toolNames.Zoom,
-        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }, { numTouchPoints: 2 }],
+        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }],
       },
       {
         toolName: toolNames.Pan,
-        bindings: [{ mouseButton: Enums.MouseBindings.Auxiliary }, { numTouchPoints: 3 }],
+        bindings: [{ mouseButton: Enums.MouseBindings.Auxiliary }],
       },
     ],
   };
@@ -305,86 +313,17 @@ function initVolume3DToolGroup(extensionManager, toolGroupService) {
   toolGroupService.createToolGroupAndAddTools('volume3d', tools);
 }
 
-/**
- * Tool group for the temporal comparison hanging protocol.
- * Stack Scroll is the primary left-click tool so clinicians can scroll
- * through slices directly without switching tools. Zoom and Pan retain
- * their standard secondary/auxiliary bindings.
- */
-function initTemporalToolGroup(extensionManager, toolGroupService, commandsManager) {
-  const utilityModule = extensionManager.getModuleEntry(
-    '@ohif/extension-cornerstone.utilityModule.tools'
+function initToolGroups(extensionManager, toolGroupService, commandsManager, modeLabelConfig) {
+  initDefaultToolGroup(
+    extensionManager,
+    toolGroupService,
+    commandsManager,
+    'default',
+    modeLabelConfig
   );
-
-  const { toolNames, Enums } = utilityModule.exports;
-
-  const tools = {
-    active: [
-      {
-        toolName: toolNames.StackScroll,
-        bindings: [
-          { mouseButton: Enums.MouseBindings.Primary },
-          { mouseButton: Enums.MouseBindings.Wheel },
-          { numTouchPoints: 3 },
-        ],
-      },
-      {
-        toolName: toolNames.Pan,
-        bindings: [{ mouseButton: Enums.MouseBindings.Auxiliary }],
-      },
-      {
-        toolName: toolNames.Zoom,
-        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }, { numTouchPoints: 2 }],
-      },
-    ],
-    passive: [
-      { toolName: toolNames.WindowLevel },
-      { toolName: toolNames.Length },
-      {
-        toolName: toolNames.ArrowAnnotate,
-        configuration: {
-          getTextCallback: (callback, eventDetails) => {
-            commandsManager.runCommand('arrowTextCallback', {
-              callback,
-              eventDetails,
-            });
-          },
-          changeTextCallback: (data, eventDetails, callback) => {
-            commandsManager.runCommand('arrowTextCallback', {
-              callback,
-              data,
-              eventDetails,
-            });
-          },
-        },
-      },
-      { toolName: toolNames.Bidirectional },
-      { toolName: toolNames.EllipticalROI },
-      { toolName: toolNames.CircleROI },
-      { toolName: toolNames.RectangleROI },
-      { toolName: toolNames.Probe },
-      { toolName: toolNames.DragProbe },
-      { toolName: toolNames.Angle },
-      { toolName: toolNames.PlanarFreehandROI },
-    ],
-    enabled: [
-      { toolName: toolNames.ImageOverlayViewer },
-      { toolName: toolNames.ReferenceLines },
-    ],
-    disabled: [
-      { toolName: toolNames.AdvancedMagnify },
-    ],
-  };
-
-  toolGroupService.createToolGroupAndAddTools('temporal', tools);
-}
-
-function initToolGroups(extensionManager, toolGroupService, commandsManager) {
-  initDefaultToolGroup(extensionManager, toolGroupService, commandsManager, 'default');
-  initSRToolGroup(extensionManager, toolGroupService);
-  initMPRToolGroup(extensionManager, toolGroupService, commandsManager);
+  initSRToolGroup(extensionManager, toolGroupService, commandsManager);
+  initMPRToolGroup(extensionManager, toolGroupService, commandsManager, modeLabelConfig);
   initVolume3DToolGroup(extensionManager, toolGroupService);
-  initTemporalToolGroup(extensionManager, toolGroupService, commandsManager);
 }
 
 export default initToolGroups;

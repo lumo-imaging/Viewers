@@ -156,40 +156,18 @@ export default class StaticWadoClient extends api.DICOMwebClient {
    *
    * @param {*} desired
    * @param {*} actual
-   * @param {*} options - fuzzyMatching: if true, then do a sub-string match
    * @returns true if the values match
    */
-  compareValues(desired, actual, options) {
-    const { fuzzyMatching } = options;
-
+  compareValues(desired, actual) {
     if (Array.isArray(desired)) {
-      return desired.find(item => this.compareValues(item, actual, options));
+      return desired.find(item => this.compareValues(item, actual));
     }
     if (Array.isArray(actual)) {
-      return actual.find(actualItem => this.compareValues(desired, actualItem, options));
+      return actual.find(actualItem => this.compareValues(desired, actualItem));
     }
     if (actual?.Alphabetic) {
       actual = actual.Alphabetic;
     }
-
-    if (fuzzyMatching && typeof actual === 'string' && typeof desired === 'string') {
-      const normalizeValue = str => {
-        return str.toLowerCase();
-      };
-
-      const normalizedDesired = normalizeValue(desired);
-      const normalizedActual = normalizeValue(actual);
-
-      const tokenizeAndNormalize = str => str.split(/[\s^]+/).filter(Boolean);
-
-      const desiredTokens = tokenizeAndNormalize(normalizedDesired);
-      const actualTokens = tokenizeAndNormalize(normalizedActual);
-
-      return desiredTokens.every(desiredToken =>
-        actualTokens.some(actualToken => actualToken.startsWith(desiredToken))
-      );
-    }
-
     if (typeof actual == 'string') {
       if (actual.length === 0) {
         return true;
@@ -216,7 +194,7 @@ export default class StaticWadoClient extends api.DICOMwebClient {
     }
     const dash = range.indexOf('-');
     if (dash === -1) {
-      return this.compareValues(range, value, {});
+      return this.compareValues(range, value);
     }
     const start = range.substring(0, dash);
     const end = range.substring(dash + 1);
@@ -233,14 +211,6 @@ export default class StaticWadoClient extends api.DICOMwebClient {
    * @returns
    */
   filterItem(key: string, queryParams, study, sourceFilterMap) {
-    const isName = (key: string) => key.indexOf('name') !== -1;
-
-    const { supportsFuzzyMatching = false } = this.config;
-
-    const options = {
-      fuzzyMatching: isName(key) && supportsFuzzyMatching,
-    };
-
     const altKey = sourceFilterMap[key] || key;
     if (!queryParams) {
       return true;
@@ -257,8 +227,7 @@ export default class StaticWadoClient extends api.DICOMwebClient {
       return this.compareDateRange(testValue, valueElem.Value[0]);
     }
     const value = valueElem.Value;
-
-    return this.compareValues(testValue, value, options);
+    return this.compareValues(testValue, value);
   }
 
   /** Converts the query parameters to lower case query parameters */

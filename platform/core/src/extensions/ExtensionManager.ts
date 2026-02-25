@@ -51,7 +51,7 @@ export interface Extension {
   getToolbarModule?: (p: ExtensionParams) => unknown;
   getPanelModule?: (p: ExtensionParams) => unknown;
   onModeEnter?: (p: AppTypes) => void;
-  onModeExit?: (p: AppTypes) => void;
+  onModeExit?: () => void;
 }
 
 export type ExtensionRegister = {
@@ -87,7 +87,9 @@ export default class ExtensionManager extends PubSubService {
   };
   private dataSourceMap: Record<string, any>;
   private dataSourceDefs: Record<string, any>;
-  private _activeDataSourceName: string;
+  private defaultDataSourceName: string;
+  private activeDataSource: string;
+  private peerImport: (moduleId) => Promise<any>;
 
   constructor({
     commandsManager,
@@ -115,20 +117,20 @@ export default class ExtensionManager extends PubSubService {
     this.dataSourceMap = {};
     this.dataSourceDefs = {};
     this.defaultDataSourceName = appConfig.defaultDataSourceName;
-    this._activeDataSourceName = appConfig.defaultDataSourceName;
+    this.activeDataSource = appConfig.defaultDataSourceName;
     this.peerImport = appConfig.peerImport;
   }
 
   public setActiveDataSource(dataSource: string): void {
-    if (this._activeDataSourceName === dataSource) {
+    if (this.activeDataSource === dataSource) {
       return;
     }
 
-    this._activeDataSourceName = dataSource;
+    this.activeDataSource = dataSource;
 
     this._broadcastEvent(
       ExtensionManager.EVENTS.ACTIVE_DATA_SOURCE_CHANGED,
-      this.dataSourceDefs[this._activeDataSourceName]
+      this.dataSourceDefs[this.activeDataSource]
     );
   }
 
@@ -173,7 +175,6 @@ export default class ExtensionManager extends PubSubService {
           servicesManager: _servicesManager,
           commandsManager: _commandsManager,
           hotkeysManager: _hotkeysManager,
-          extensionManager: this,
         });
       }
     });
@@ -371,25 +372,17 @@ export default class ExtensionManager extends PubSubService {
   };
 
   getDataSources = dataSourceName => {
-    if (!dataSourceName) {
+    if (dataSourceName === undefined) {
       // Default to the activeDataSource
-      dataSourceName = this._activeDataSourceName;
+      dataSourceName = this.activeDataSource;
     }
 
     // Note: this currently uses the data source name, which feels weird...
     return this.dataSourceMap[dataSourceName];
   };
 
-  getDataSourceInstance = dataSourceName => {
-    return this.dataSourceMap[dataSourceName][0];
-  };
-
   getActiveDataSource = () => {
-    return this.dataSourceMap[this._activeDataSourceName];
-  };
-
-  getActiveDataSourceOrNull = () => {
-    return this.dataSourceMap[this._activeDataSourceName]?.[0] ?? null;
+    return this.dataSourceMap[this.activeDataSource];
   };
 
   /**
@@ -402,7 +395,7 @@ export default class ExtensionManager extends PubSubService {
   getDataSourceDefinition = dataSourceName => {
     if (dataSourceName === undefined) {
       // Default to the activeDataSource
-      dataSourceName = this._activeDataSourceName;
+      dataSourceName = this.activeDataSource;
     }
 
     return this.dataSourceDefs[dataSourceName];
@@ -412,37 +405,7 @@ export default class ExtensionManager extends PubSubService {
    * Gets the data source definition for the active data source.
    */
   getActiveDataSourceDefinition = () => {
-    return this.getDataSourceDefinition(this._activeDataSourceName);
-  };
-
-  /**
-   * Gets a formatted list of data sources suitable for UI display/selection.
-   * Only returns data sources that support STOW or have a WADO root.
-   * @returns Array of data source options with value, label, and placeholder
-   */
-  getDataSourcesForUI = () => {
-    // If multi-select export is not allowed, return empty list
-    if (this._appConfig?.allowMultiSelectExport === false) {
-      return [];
-    }
-
-    const inactiveDataSourceNames = Object.keys(this.dataSourceMap).filter(ds => {
-      const configuration = this.dataSourceDefs[ds]?.configuration;
-      const isNotActiveDataSource =
-        this.dataSourceDefs[ds].sourceName !== this._activeDataSourceName;
-      const supportsStowOrWado = configuration?.supportsStow ?? configuration?.wadoRoot;
-      return supportsStowOrWado && isNotActiveDataSource;
-    });
-
-    const allDatasourcesForUI = [this._activeDataSourceName, ...inactiveDataSourceNames].map(
-      ds => ({
-        value: ds,
-        label: ds,
-        placeHolder: ds,
-      })
-    );
-
-    return allDatasourcesForUI;
+    return this.getDataSourceDefinition(this.activeDataSource);
   };
 
   /**
@@ -477,7 +440,7 @@ export default class ExtensionManager extends PubSubService {
 
       return extensionModule;
     } catch (ex) {
-      console.error(ex);
+      console.log(ex);
       throw new Error(
         `Exception thrown while trying to call ${getModuleFnName} for the ${extensionId} extension`
       );
@@ -564,7 +527,7 @@ export default class ExtensionManager extends PubSubService {
     dataSourceDef.configuration = dataSourceConfiguration;
     this._createDataSourceInstance(dataSourceDef);
 
-    if (this._activeDataSourceName === dataSourceName) {
+    if (this.activeDataSource === dataSourceName) {
       // When the active data source is changed/set, fire an event to indicate that its configuration has changed.
       this._broadcastEvent(ExtensionManager.EVENTS.ACTIVE_DATA_SOURCE_CHANGED, dataSourceDef);
     }
@@ -633,10 +596,7 @@ export default class ExtensionManager extends PubSubService {
     }
 
     Object.keys(definitions).forEach(commandName => {
-      let commandDefinition = definitions[commandName];
-      if (typeof commandDefinition === 'function') {
-        commandDefinition = { commandFn: commandDefinition };
-      }
+      const commandDefinition = definitions[commandName];
       const commandHasContextThatDoesNotExist =
         commandDefinition.context && !this._commandsManager.getContext(commandDefinition.context);
 
@@ -654,10 +614,6 @@ export default class ExtensionManager extends PubSubService {
 
   public get appConfig() {
     return this._appConfig;
-  }
-
-  public get activeDataSourceName() {
-    return this._activeDataSourceName;
   }
 }
 

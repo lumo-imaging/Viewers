@@ -29,10 +29,10 @@ module.exports = {
       },
 
       primary: {
-        light: '#5acce6',
-        main: '#0944b3',
-        dark: '#090c29',
-        active: '#348cfd',
+        light: '#09a9c8',
+        main: '#067593',
+        dark: '#001f3d',
+        active: '#09A6C2',
       },
       inputfield: {
         main: '#3a3f99',
@@ -43,8 +43,8 @@ module.exports = {
 
       secondary: {
         light: '#3a3f99',
-        main: '#2b166b',
-        dark: '#041c4a',
+        main: '#161a6b',
+        dark: '#0c2d48',
         active: '#1f1f27',
       },
 
@@ -252,18 +252,6 @@ module.exports = {
     },
     fill: {
       current: 'currentColor',
-    },
-    fontSize: {
-      xxs: '0.6875rem', // 11px
-      xs: '0.75rem', // 12px
-      sm: '0.8125rem', // 13px
-      base: '0.875rem', // 14px
-      lg: '1rem', // 16px
-      xl: '1.125rem', // 18px
-      '2xl': '1.25rem', // 20px
-      '3xl': '1.375rem', // 22px
-      '4xl': '1.5rem', // 24px
-      '5xl': '1.875rem', // 30px
     },
     flex: {
       1: '1 1 0%',

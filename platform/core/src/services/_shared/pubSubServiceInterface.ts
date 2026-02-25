@@ -1,5 +1,4 @@
 import guid from '../../utils/guid';
-import debounce from '../../utils/debounce';
 
 /**
  * Consumer must implement:
@@ -54,10 +53,7 @@ function _unsubscribe(eventName, listenerId) {
 
   const listeners = this.listeners[eventName];
   if (Array.isArray(listeners)) {
-    this.listeners[eventName] = listeners.filter(({ id, callback }) => {
-      callback?.clearDebounceTimeout?.();
-      return id !== listenerId;
-    });
+    this.listeners[eventName] = listeners.filter(({ id }) => id !== listenerId);
   } else {
     this.listeners[eventName] = undefined;
   }
@@ -96,14 +92,14 @@ function _broadcastEvent(eventName, callbackProps) {
 
 /** Export a PubSubService class to be used instead of the individual items */
 export class PubSubService {
-  EVENTS: Record<string, string>;
-  subscribe: (eventName: string, callback: (data: unknown) => void) => { unsubscribe: () => void };
-  _broadcastEvent: (eventName: string, callbackProps: unknown) => void;
+  EVENTS: any;
+  subscribe: (eventName: string, callback: Function) => { unsubscribe: () => any };
+  _broadcastEvent: (eventName: string, callbackProps: any) => void;
   _unsubscribe: (eventName: string, listenerId: string) => void;
   _isValidEvent: (eventName: string) => boolean;
-  listeners: Record<string, Array<{ id: string; callback: (data: unknown) => void }> | undefined>;
-  unsubscriptions: Array<() => void>;
-  constructor(EVENTS: Record<string, string>) {
+  listeners: {};
+  unsubscriptions: any[];
+  constructor(EVENTS) {
     this.EVENTS = EVENTS;
     this.subscribe = subscribe;
     this._broadcastEvent = _broadcastEvent;
@@ -113,37 +109,9 @@ export class PubSubService {
     this.unsubscriptions = [];
   }
 
-  /**
-   * Subscribe to updates with debouncing to limit callback execution frequency
-   * @param eventName - The name of the event
-   * @param callback - Events callback
-   * @param wait - Debounce wait time in milliseconds
-   * @param immediate - If true, trigger on the leading edge instead of trailing
-   */
-  subscribeDebounced(
-    eventName: string,
-    callback: (data: unknown) => void,
-    wait = 300,
-    immediate = false
-  ) {
-    if (this._isValidEvent(eventName)) {
-      const debouncedCallback = debounce(callback, wait, immediate);
-      return this.subscribe(eventName, debouncedCallback);
-    } else {
-      throw new Error(`Event ${eventName} not supported.`);
-    }
-  }
-
   reset() {
     this.unsubscriptions.forEach(unsub => unsub());
     this.unsubscriptions = [];
-
-    Object.keys(this.listeners).forEach(eventName =>
-      this.listeners[eventName].forEach(({ callback }) => {
-        callback?.clearDebounceTimeout?.();
-      })
-    );
-    this.listeners = {};
   }
 
   /**
@@ -152,9 +120,7 @@ export class PubSubService {
    * Check eventData.isConsumed to see if it is consumed or not.
    * @param props - to include in the event
    */
-  protected createConsumableEvent<T extends Record<string, unknown>>(
-    props: T
-  ): T & { isConsumed: boolean; consume: () => void } {
+  protected createConsumableEvent(props) {
     return {
       ...props,
       isConsumed: false,

@@ -1,36 +1,53 @@
 import React from 'react';
 import { PanelPetSUV, PanelROIThresholdExport } from './Panels';
-import { Toolbox } from '@ohif/extension-default';
-import PanelTMTV from './Panels/PanelTMTV';
+import { Toolbox as NewToolbox } from '@ohif/ui-next';
+import { Toolbox as OldToolbox } from '@ohif/ui';
+import { useAppConfig } from '@state';
+
+// TODO:
+// - No loading UI exists yet
+// - cancel promises when component is destroyed
+// - show errors in UI for thumbnails if promise fails
 
 function getPanelModule({ commandsManager, extensionManager, servicesManager }) {
-  const { toolbarService } = servicesManager.services;
-
-  const wrappedPanelPetSuv = () => {
-    return <PanelPetSUV />;
-  };
-
-  const wrappedROIThresholdToolbox = () => {
+  const wrappedPanelPetSuv = ({ renderHeader, getCloseIcon, tab }) => {
     return (
-      <Toolbox
-        buttonSectionId={toolbarService.sections.roiThresholdToolbox}
-        title="Threshold Tools"
+      <PanelPetSUV
+        commandsManager={commandsManager}
+        servicesManager={servicesManager}
+        extensionManager={extensionManager}
+        renderHeader={renderHeader}
+        getCloseIcon={getCloseIcon}
+        tab={tab}
       />
     );
   };
 
-  const wrappedROIThresholdExport = () => {
-    return <PanelROIThresholdExport />;
-  };
+  const wrappedROIThresholdToolbox = ({ renderHeader, getCloseIcon, tab }: withAppTypes) => {
+    const [appConfig] = useAppConfig();
 
-  const wrappedPanelTMTV = () => {
+    const Toolbox = appConfig.useExperimentalUI ? NewToolbox : OldToolbox;
+
     return (
       <>
         <Toolbox
-          buttonSectionId={toolbarService.sections.roiThresholdToolbox}
+          commandsManager={commandsManager}
+          servicesManager={servicesManager}
+          extensionManager={extensionManager}
+          buttonSectionId="ROIThresholdToolbox"
           title="Threshold Tools"
+          renderHeader={renderHeader}
+          getCloseIcon={getCloseIcon}
+          tab={tab}
         />
-        <PanelTMTV
+      </>
+    );
+  };
+
+  const wrappedROIThresholdExport = () => {
+    return (
+      <>
+        <PanelROIThresholdExport
           commandsManager={commandsManager}
           servicesManager={servicesManager}
         />
@@ -45,12 +62,6 @@ function getPanelModule({ commandsManager, extensionManager, servicesManager }) 
       iconLabel: 'Patient Info',
       label: 'Patient Info',
       component: wrappedPanelPetSuv,
-    },
-    {
-      name: 'tmtv',
-      iconName: 'tab-segmentation',
-      iconLabel: 'Segmentation',
-      component: wrappedPanelTMTV,
     },
     {
       name: 'tmtvBox',

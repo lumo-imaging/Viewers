@@ -1,13 +1,12 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import Typography from '../Typography';
-import { Icons } from '@ohif/ui-next';
+import Icon from '../Icon';
 
 const ContextMenu = ({ items, ...props }) => {
   if (!items) {
     return null;
   }
-
   return (
     <div
       data-cy="context-menu"
@@ -24,9 +23,9 @@ const ContextMenu = ({ items, ...props }) => {
         >
           <Typography>{item.label}</Typography>
           {item.iconRight && (
-            <Icons.ByName
+            <Icon
               name={item.iconRight}
-              className="inline text-white"
+              className="inline"
             />
           )}
         </div>
@@ -36,10 +35,6 @@ const ContextMenu = ({ items, ...props }) => {
 };
 
 ContextMenu.propTypes = {
-  defaultPosition: PropTypes.shape({
-    x: PropTypes.number,
-    y: PropTypes.number,
-  }),
   items: PropTypes.arrayOf(
     PropTypes.shape({
       label: PropTypes.string.isRequired,

@@ -2,8 +2,7 @@ import SUPPORTED_TOOLS from './constants/supportedTools';
 import getSOPInstanceAttributes from './utils/getSOPInstanceAttributes';
 import { getDisplayUnit } from './utils';
 import { utils } from '@ohif/core';
-import { getIsLocked } from './utils/getIsLocked';
-import { getIsVisible } from './utils/getIsVisible';
+
 /**
  * Represents a mapping utility for Livewire measurements.
  */
@@ -21,7 +20,7 @@ const LivewireContour = {
    */
   toMeasurement: (
     csToolsEventDetail,
-    displaySetService,
+    DisplaySetService,
     CornerstoneViewportService,
     getValueTypeFromToolType,
     customizationService
@@ -29,8 +28,6 @@ const LivewireContour = {
     const { annotation } = csToolsEventDetail;
     const { metadata, data, annotationUID } = annotation;
 
-    const isLocked = getIsLocked(annotationUID);
-    const isVisible = getIsVisible(annotationUID);
     if (!metadata || !data) {
       console.warn('Livewire tool: Missing metadata or data');
       return null;
@@ -43,16 +40,16 @@ const LivewireContour = {
     }
 
     const { SOPInstanceUID, SeriesInstanceUID, frameNumber, StudyInstanceUID } =
-      getSOPInstanceAttributes(referencedImageId, displaySetService, annotation);
+      getSOPInstanceAttributes(referencedImageId);
 
     let displaySet;
     if (SOPInstanceUID) {
-      displaySet = displaySetService.getDisplaySetForSOPInstanceUID(
+      displaySet = DisplaySetService.getDisplaySetForSOPInstanceUID(
         SOPInstanceUID,
         SeriesInstanceUID
       );
     } else {
-      displaySet = displaySetService.getDisplaySetsForSeries(SeriesInstanceUID);
+      displaySet = DisplaySetService.getDisplaySetsForSeries(SeriesInstanceUID);
     }
 
     return {
@@ -64,14 +61,11 @@ const LivewireContour = {
       metadata,
       frameNumber,
       referenceSeriesUID: SeriesInstanceUID,
-      referencedImageId,
       referenceStudyUID: StudyInstanceUID,
       toolName: metadata.toolName,
       displaySetInstanceUID: displaySet.displaySetInstanceUID,
       label: data.label,
-      isLocked,
-      isVisible,
-      displayText: getDisplayText(annotation, displaySet, displaySetService),
+      displayText: getDisplayText(annotation, displaySet, customizationService),
       data: data.cachedStats,
       type: getValueTypeFromToolType(toolName),
       getReport: () => getColumnValueReport(annotation, customizationService),
@@ -123,27 +117,20 @@ function getColumnValueReport(annotation, customizationService) {
  *
  * @param {Object} annotation - The annotation object.
  * @param {Object} displaySet - The display set object.
- * @returns {object} - An object with primary and secondary text arrays.
+ * @returns {string[]} - An array of display text.
  */
-function getDisplayText(annotation, displaySet, displaySetService) {
+function getDisplayText(annotation, displaySet, customizationService) {
   const { metadata, data } = annotation;
 
-  const displayText = {
-    primary: [],
-    secondary: [],
-  };
-
   if (!data.cachedStats || !data.cachedStats[`imageId:${metadata.referencedImageId}`]) {
-    return displayText;
+    return [];
   }
 
   const { area, areaUnit } = data.cachedStats[`imageId:${metadata.referencedImageId}`];
 
-  const { SOPInstanceUID, frameNumber } = getSOPInstanceAttributes(
-    metadata.referencedImageId,
-    displaySetService,
-    annotation
-  );
+  const { SOPInstanceUID, frameNumber } = getSOPInstanceAttributes(metadata.referencedImageId);
+
+  const displayText = [];
 
   const instance = displaySet.instances.find(image => image.SOPInstanceUID === SOPInstanceUID);
   let InstanceNumber;
@@ -155,18 +142,17 @@ function getDisplayText(annotation, displaySet, displaySetService) {
   const frameText = displaySet.isMultiFrame ? ` F: ${frameNumber}` : '';
 
   const { SeriesNumber } = displaySet;
-  let seriesText = null;
-  if (SeriesNumber !== undefined) {
-    seriesText = `S: ${SeriesNumber}${instanceText}${frameText}`;
+  if (SeriesNumber) {
+    displayText.push(`S: ${SeriesNumber}${instanceText}${frameText}`);
   }
 
   if (area) {
+    /**
+     * Add Area
+     * Area sometimes becomes undefined if `preventHandleOutsideImage` is off
+     */
     const roundedArea = utils.roundNumber(area || 0, 2);
-    displayText.primary.push(`${roundedArea} ${getDisplayUnit(areaUnit)}`);
-  }
-
-  if (seriesText) {
-    displayText.secondary.push(seriesText);
+    displayText.push(`${roundedArea} ${getDisplayUnit(areaUnit)}`);
   }
 
   return displayText;

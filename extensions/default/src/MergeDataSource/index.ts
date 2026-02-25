@@ -1,6 +1,5 @@
 import { DicomMetadataStore, IWebApiDataSource } from '@ohif/core';
-import get from 'lodash.get';
-import uniqBy from 'lodash.uniqby';
+import { get, uniqBy } from 'lodash';
 import {
   MergeConfig,
   CallForAllDataSourcesAsyncOptions,

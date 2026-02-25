@@ -1,4 +1,4 @@
-import { Page } from 'playwright-test-coverage';
+import { Page } from '@playwright/test';
 
 /**
  * Visit the study
@@ -15,10 +15,9 @@ export async function visitStudy(
   delay: number = 0,
   datasources = 'ohif'
 ) {
-  // await page.goto(`/?resultsPerPage=100&datasources=${datasources}`);
-  // await page.getByTestId(studyInstanceUID).click();
-  // await page.getByRole('button', { name: mode }).click();
-  await page.goto(`/${mode}/${datasources}?StudyInstanceUIDs=${studyInstanceUID}`);
+  await page.goto(`/?resultsPerPage=100&datasources=${datasources}`);
+  await page.getByTestId(studyInstanceUID).click();
+  await page.getByRole('button', { name: mode }).click();
   await page.waitForLoadState('domcontentloaded');
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(delay);

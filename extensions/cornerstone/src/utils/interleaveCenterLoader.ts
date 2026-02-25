@@ -1,8 +1,6 @@
 import { cache, imageLoadPoolManager, Enums } from '@cornerstonejs/core';
 import getInterleavedFrames from './getInterleavedFrames';
-import zip from 'lodash.zip';
-import compact from 'lodash.compact';
-import flatten from 'lodash.flatten';
+import { compact, flatten, zip } from 'lodash';
 
 // Map of volumeId and SeriesInstanceId
 const volumeIdMapsToLoad = new Map<string, string>();

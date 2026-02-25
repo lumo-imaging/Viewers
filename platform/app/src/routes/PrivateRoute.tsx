@@ -1,4 +1,4 @@
-import { useUserAuthentication } from '@ohif/ui-next';
+import { useUserAuthentication } from '@ohif/ui';
 
 export const PrivateRoute = ({ children, handleUnauthenticated }) => {
   const [{ user, enabled }] = useUserAuthentication();

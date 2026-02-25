@@ -10,21 +10,14 @@ const colorsByOrientation = {
   coronal: 'rgb(0, 200, 0)',
 };
 
-function createTools({ utilityModule, commandsManager }) {
+function createTools(utilityModule) {
   const { toolNames, Enums } = utilityModule.exports;
-
-  const tools = {
+  return {
     active: [
       { toolName: toolNames.WindowLevel, bindings: [{ mouseButton: Enums.MouseBindings.Primary }] },
       { toolName: toolNames.Pan, bindings: [{ mouseButton: Enums.MouseBindings.Auxiliary }] },
-      {
-        toolName: toolNames.Zoom,
-        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }, { numTouchPoints: 2 }],
-      },
-      {
-        toolName: toolNames.StackScroll,
-        bindings: [{ mouseButton: Enums.MouseBindings.Wheel }, { numTouchPoints: 3 }],
-      },
+      { toolName: toolNames.Zoom, bindings: [{ mouseButton: Enums.MouseBindings.Secondary }] },
+      { toolName: toolNames.StackScrollMouseWheel, bindings: [] },
     ],
     passive: [
       {
@@ -33,15 +26,6 @@ function createTools({ utilityModule, commandsManager }) {
         configuration: {
           activeStrategy: 'FILL_INSIDE_CIRCLE',
         },
-      },
-      {
-        toolName: toolNames.LabelmapSlicePropagation,
-      },
-      {
-        toolName: toolNames.MarkerLabelmap,
-      },
-      {
-        toolName: toolNames.RegionSegmentPlus,
       },
       {
         toolName: 'CircularEraser',
@@ -83,26 +67,17 @@ function createTools({ utilityModule, commandsManager }) {
         parentTool: 'Brush',
         configuration: {
           activeStrategy: 'THRESHOLD_INSIDE_CIRCLE',
-          threshold: {
-            isDynamic: true,
-            dynamicRadius: 3,
-          },
-        },
-      },
-      {
-        toolName: toolNames.SegmentBidirectional,
-      },
-      {
-        toolName: toolNames.SegmentSelect,
-      },
-      {
-        toolName: 'ThresholdSphereBrushDynamic',
-        parentTool: 'Brush',
-        configuration: {
-          activeStrategy: 'THRESHOLD_INSIDE_SPHERE',
-          threshold: {
-            isDynamic: true,
-            dynamicRadius: 3,
+          // preview: {
+          //   enabled: true,
+          // },
+          strategySpecificConfiguration: {
+            // to use the use the center segment index to determine
+            // if inside -> same segment, if outside -> eraser
+            // useCenterSegmentIndex: true,
+            THRESHOLD: {
+              isDynamic: true,
+              dynamicRadius: 3,
+            },
           },
         },
       },
@@ -111,23 +86,20 @@ function createTools({ utilityModule, commandsManager }) {
       { toolName: toolNames.SphereScissors },
       { toolName: toolNames.StackScroll },
       { toolName: toolNames.Magnify },
+      { toolName: toolNames.SegmentationDisplay },
       { toolName: toolNames.WindowLevelRegion },
 
       { toolName: toolNames.UltrasoundDirectional },
     ],
     disabled: [{ toolName: toolNames.ReferenceLines }, { toolName: toolNames.AdvancedMagnify }],
   };
-
-  const updatedTools = commandsManager.run('initializeSegmentLabelTool', { tools });
-
-  return updatedTools;
 }
 
 function initDefaultToolGroup(extensionManager, toolGroupService, commandsManager, toolGroupId) {
   const utilityModule = extensionManager.getModuleEntry(
     '@ohif/extension-cornerstone.utilityModule.tools'
   );
-  const tools = createTools({ commandsManager, utilityModule });
+  const tools = createTools(utilityModule);
   toolGroupService.createToolGroupAndAddTools(toolGroupId, tools);
 }
 
@@ -137,7 +109,7 @@ function initMPRToolGroup(extensionManager, toolGroupService, commandsManager) {
   );
   const servicesManager = extensionManager._servicesManager;
   const { cornerstoneViewportService } = servicesManager.services;
-  const tools = createTools({ commandsManager, utilityModule });
+  const tools = createTools(utilityModule);
   tools.disabled.push(
     {
       toolName: utilityModule.exports.toolNames.Crosshairs,
@@ -189,7 +161,7 @@ function initVolume3DToolGroup(extensionManager, toolGroupService) {
       },
       {
         toolName: toolNames.Zoom,
-        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }, { numTouchPoints: 2 }],
+        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }],
       },
       {
         toolName: toolNames.Pan,

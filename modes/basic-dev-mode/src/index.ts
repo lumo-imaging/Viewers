@@ -1,4 +1,4 @@
-import toolbarButtons from './toolbarButtons';
+import toolbarButtons from './toolbarButtons.js';
 import { hotkeys } from '@ohif/core';
 import { id } from './id';
 import i18n from 'i18next';
@@ -11,7 +11,7 @@ const configs = {
 const ohif = {
   layout: '@ohif/extension-default.layoutTemplateModule.viewerLayout',
   sopClassHandler: '@ohif/extension-default.sopClassHandlerModule.stack',
-  measurements: '@ohif/extension-cornerstone.panelModule.panelMeasurement',
+  measurements: '@ohif/extension-default.panelModule.measure',
   thumbnailList: '@ohif/extension-default.panelModule.seriesList',
 };
 
@@ -70,12 +70,9 @@ function modeFactory({ modeConfiguration }) {
           },
           {
             toolName: toolNames.Zoom,
-            bindings: [{ mouseButton: Enums.MouseBindings.Secondary }, { numTouchPoints: 2 }],
+            bindings: [{ mouseButton: Enums.MouseBindings.Secondary }],
           },
-          {
-            toolName: toolNames.StackScroll,
-            bindings: [{ mouseButton: Enums.MouseBindings.Wheel }, { numTouchPoints: 3 }],
-          },
+          { toolName: toolNames.StackScrollMouseWheel, bindings: [] },
         ],
         passive: [
           { toolName: toolNames.Length },
@@ -94,8 +91,8 @@ function modeFactory({ modeConfiguration }) {
 
       toolGroupService.createToolGroupAndAddTools('default', tools);
 
-      toolbarService.register(toolbarButtons);
-      toolbarService.updateSection('primary', [
+      toolbarService.addButtons(toolbarButtons);
+      toolbarService.createButtonSection('primary', [
         'MeasurementTools',
         'Zoom',
         'WindowLevel',
@@ -105,8 +102,14 @@ function modeFactory({ modeConfiguration }) {
       ]);
     },
     onModeExit: ({ servicesManager }: withAppTypes) => {
-      const { toolGroupService, uiDialogService, uiModalService } = servicesManager.services;
-      uiDialogService.hideAll();
+      const {
+        toolGroupService,
+        measurementService,
+        toolbarService,
+        uiDialogService,
+        uiModalService,
+      } = servicesManager.services;
+      uiDialogService.dismissAll();
       uiModalService.hide();
       toolGroupService.destroy();
     },
@@ -135,9 +138,7 @@ function modeFactory({ modeConfiguration }) {
             props: {
               // TODO: Should be optional, or required to pass empty array for slots?
               leftPanels: [ohif.thumbnailList],
-              leftPanelResizable: true,
               rightPanels: [ohif.measurements],
-              rightPanelResizable: true,
               viewports: [
                 {
                   namespace: cs3d.viewport,
@@ -165,6 +166,7 @@ function modeFactory({ modeConfiguration }) {
       dicompdf.sopClassHandler,
       dicomsr.sopClassHandler,
     ],
+    hotkeys: [...hotkeys.defaults.hotkeyBindings],
   };
 }
 

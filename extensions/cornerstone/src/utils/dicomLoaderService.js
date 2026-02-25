@@ -120,7 +120,7 @@ class DicomLoaderService {
     const imageInstance = getImageInstance(dataset);
 
     if (imageInstance) {
-      let imageId = getImageInstanceId(imageInstance);
+      const imageId = getImageInstanceId(imageInstance);
       let getDicomDataMethod = fetchIt;
       const loaderType = getImageLoaderType(imageId);
 
@@ -161,7 +161,7 @@ class DicomLoaderService {
           getDicomDataMethod = fetchIt.bind(this, imageId);
           break;
         default:
-          return;
+          throw new Error(`Unsupported image type: ${loaderType} for imageId: ${imageId}`);
       }
 
       return getDicomDataMethod();

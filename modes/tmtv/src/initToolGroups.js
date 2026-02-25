@@ -6,7 +6,14 @@ export const toolGroupIds = {
   default: 'default',
 };
 
-function _initToolGroups(toolNames, Enums, toolGroupService, commandsManager) {
+function _initToolGroups(
+  toolNames,
+  Enums,
+  toolGroupService,
+  commandsManager,
+  modeLabelConfig,
+  servicesManager
+) {
   const tools = {
     active: [
       {
@@ -19,31 +26,33 @@ function _initToolGroups(toolNames, Enums, toolGroupService, commandsManager) {
       },
       {
         toolName: toolNames.Zoom,
-        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }, { numTouchPoints: 2 }],
+        bindings: [{ mouseButton: Enums.MouseBindings.Secondary }],
       },
-      {
-        toolName: toolNames.StackScroll,
-        bindings: [{ mouseButton: Enums.MouseBindings.Wheel }, { numTouchPoints: 3 }],
-      },
+      { toolName: toolNames.StackScrollMouseWheel, bindings: [] },
     ],
     passive: [
       { toolName: toolNames.Length },
-      { toolName: toolNames.SegmentBidirectional },
       {
         toolName: toolNames.ArrowAnnotate,
         configuration: {
           getTextCallback: (callback, eventDetails) => {
-            commandsManager.runCommand('arrowTextCallback', {
-              callback,
-              eventDetails,
-            });
+            if (modeLabelConfig) {
+              callback(' ');
+            } else {
+              commandsManager.runCommand('arrowTextCallback', {
+                callback,
+                eventDetails,
+              });
+            }
           },
           changeTextCallback: (data, eventDetails, callback) => {
-            commandsManager.runCommand('arrowTextCallback', {
-              callback,
-              data,
-              eventDetails,
-            });
+            if (modeLabelConfig === undefined) {
+              commandsManager.runCommand('arrowTextCallback', {
+                callback,
+                data,
+                eventDetails,
+              });
+            }
           },
         },
       },
@@ -106,14 +115,19 @@ function _initToolGroups(toolNames, Enums, toolGroupService, commandsManager) {
           // preview: {
           //   enabled: true,
           // },
-          threshold: {
-            isDynamic: true,
-            dynamicRadius: 3,
+          strategySpecificConfiguration: {
+            // to use the use the center segment index to determine
+            // if inside -> same segment, if outside -> eraser
+            // useCenterSegmentIndex: true,
+            THRESHOLD: {
+              isDynamic: true,
+              dynamicRadius: 3,
+            },
           },
         },
       },
     ],
-    enabled: [],
+    enabled: [{ toolName: toolNames.SegmentationDisplay }],
     disabled: [
       {
         toolName: toolNames.Crosshairs,
@@ -141,8 +155,7 @@ function _initToolGroups(toolNames, Enums, toolGroupService, commandsManager) {
   const mipTools = {
     active: [
       {
-        toolName: toolNames.VolumeRotate,
-        bindings: [{ mouseButton: Enums.MouseBindings.Wheel }],
+        toolName: toolNames.VolumeRotateMouseWheel,
         configuration: {
           rotateIncrementDegrees: 5,
         },
@@ -156,6 +169,7 @@ function _initToolGroups(toolNames, Enums, toolGroupService, commandsManager) {
       },
     ],
     enabled: [
+      { toolName: toolNames.SegmentationDisplay },
       {
         toolName: toolNames.OrientationMarker,
         configuration: {
@@ -170,8 +184,22 @@ function _initToolGroups(toolNames, Enums, toolGroupService, commandsManager) {
   toolGroupService.createToolGroupAndAddTools(toolGroupIds.MIP, mipTools);
 }
 
-function initToolGroups(toolNames, Enums, toolGroupService, commandsManager) {
-  _initToolGroups(toolNames, Enums, toolGroupService, commandsManager);
+function initToolGroups(
+  toolNames,
+  Enums,
+  toolGroupService,
+  commandsManager,
+  modeLabelConfig,
+  servicesManager
+) {
+  _initToolGroups(
+    toolNames,
+    Enums,
+    toolGroupService,
+    commandsManager,
+    modeLabelConfig,
+    servicesManager
+  );
 }
 
 export default initToolGroups;

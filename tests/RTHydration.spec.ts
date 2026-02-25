@@ -1,9 +1,9 @@
-import { test } from 'playwright-test-coverage';
+import { test } from '@playwright/test';
 import { visitStudy, checkForScreenshot, screenShotPaths } from './utils';
 
 test.beforeEach(async ({ page }) => {
   const studyInstanceUID = '1.2.840.113619.2.290.3.3767434740.226.1600859119.501';
-  const mode = 'viewer';
+  const mode = 'Basic Viewer';
   await visitStudy(page, studyInstanceUID, mode, 2000);
 });
 

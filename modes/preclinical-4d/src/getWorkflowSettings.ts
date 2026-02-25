@@ -2,43 +2,19 @@ const dynamicVolume = {
   sopClassHandler:
     '@ohif/extension-cornerstone-dynamic-volume.sopClassHandlerModule.dynamic-volume',
   leftPanel: '@ohif/extension-cornerstone-dynamic-volume.panelModule.dynamic-volume',
-  segmentation: '@ohif/extension-cornerstone-dynamic-volume.panelModule.dynamic-segmentation',
+  toolBox: '@ohif/extension-cornerstone-dynamic-volume.panelModule.dynamic-toolbox',
+  export: '@ohif/extension-cornerstone-dynamic-volume.panelModule.dynamic-export',
 };
 
 const cornerstone = {
-  segmentation: '@ohif/extension-cornerstone.panelModule.panelSegmentationNoHeader',
+  segmentation: '@ohif/extension-cornerstone-dicom-seg.panelModule.panelSegmentationNoHeader',
   activeViewportWindowLevel: '@ohif/extension-cornerstone.panelModule.activeViewportWindowLevel',
 };
 
-function getDefaultButtons({ toolbarService }) {
-  return [
-    {
-      buttonSection: toolbarService.sections.primary,
-      buttons: ['MeasurementTools', 'Zoom', 'WindowLevel', 'Crosshairs', 'Pan'],
-    },
-    {
-      buttonSection: 'MeasurementTools',
-      buttons: ['Length', 'Bidirectional', 'ArrowAnnotate', 'EllipticalROI'],
-    },
-  ];
-}
-
-function getROIThresholdToolbox({ toolbarService }) {
-  return [
-    {
-      buttonSection: toolbarService.sections.dynamicToolbox,
-      buttons: ['SegmentationTools'],
-    },
-    {
-      buttonSection: 'SegmentationTools',
-      buttons: ['BrushTools', 'RectangleROIStartEndThreshold'],
-    },
-    {
-      buttonSection: 'BrushTools',
-      buttons: ['Brush', 'Eraser', 'Threshold'],
-    },
-  ];
-}
+const defaultButtons = {
+  buttonSection: 'primary',
+  buttons: ['MeasurementTools', 'Zoom', 'WindowLevel', 'Crosshairs', 'Pan'],
+};
 
 const defaultLeftPanel = [[dynamicVolume.leftPanel, cornerstone.activeViewportWindowLevel]];
 
@@ -50,10 +26,6 @@ const defaultLayout = {
 };
 
 function getWorkflowSettings({ servicesManager }) {
-  const { toolbarService } = servicesManager.services;
-  const defaultButtons = getDefaultButtons({ toolbarService });
-  const ROIThresholdToolbox = getROIThresholdToolbox({ toolbarService });
-
   return {
     steps: [
       {
@@ -88,14 +60,20 @@ function getWorkflowSettings({ servicesManager }) {
         layout: {
           panels: {
             left: defaultLeftPanel,
-            right: [[dynamicVolume.segmentation]],
+            right: [[dynamicVolume.toolBox, cornerstone.segmentation, dynamicVolume.export]],
           },
           options: {
             leftPanelClosed: false,
             rightPanelClosed: false,
           },
         },
-        toolbarButtons: [...defaultButtons, ...ROIThresholdToolbox],
+        toolbarButtons: [
+          defaultButtons,
+          {
+            buttonSection: 'dynamic-toolbox',
+            buttons: ['BrushTools', 'RectangleROIStartEndThreshold'],
+          },
+        ],
         hangingProtocol: {
           protocolId: 'default4D',
           stageId: 'roiQuantification',

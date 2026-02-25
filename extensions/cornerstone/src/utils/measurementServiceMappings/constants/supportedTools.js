@@ -1,4 +1,4 @@
-const supportedTools = [
+export default [
   'Length',
   'EllipticalROI',
   'CircleROI',
@@ -11,10 +11,6 @@ const supportedTools = [
   'PlanarFreehandROI',
   'SplineROI',
   'LivewireContour',
+  'Probe',
   'UltrasoundDirectionalTool',
-  'UltrasoundPleuraBLineTool',
-  'SCOORD3DPoint',
-  'SegmentBidirectional',
 ];
-
-export default supportedTools;

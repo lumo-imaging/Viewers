@@ -1,7 +1,7 @@
 import { hydrateStructuredReport as baseHydrateStructuredReport } from '@ohif/extension-cornerstone-dicom-sr';
 
 function hydrateStructuredReport(
-  { servicesManager, extensionManager, commandsManager, appConfig }: withAppTypes,
+  { servicesManager, extensionManager, appConfig }: withAppTypes,
   ctx,
   evt
 ) {
@@ -11,7 +11,7 @@ function hydrateStructuredReport(
 
   return new Promise((resolve, reject) => {
     const hydrationResult = baseHydrateStructuredReport(
-      { servicesManager, extensionManager, commandsManager, appConfig },
+      { servicesManager, extensionManager, appConfig },
       displaySetInstanceUID
     );
 

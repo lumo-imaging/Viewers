@@ -1,117 +1,78 @@
-import type { ManagedDialogProps } from 'platform/ui-next/src/contextProviders/ManagedDialog';
-type DialogOptions = ManagedDialogProps;
+import { PubSubService } from '../_shared/pubSubServiceInterface';
 
-const name = 'uiDialogService';
+class UIDialogService extends PubSubService {
+  public static readonly EVENTS = {};
 
-const serviceImplementation = {
-  _show: (options: DialogOptions) => {
-    console.warn('show() NOT IMPLEMENTED');
-    return '';
-  },
-  _hide: (id: string) => console.warn('hide() NOT IMPLEMENTED'),
-  _hideAll: () => console.warn('hideAll() NOT IMPLEMENTED'),
-  _isEmpty: () => {
-    console.warn('isEmpty() NOT IMPLEMENTED');
-    return true;
-  },
-  _updatePosition: (id: string, position: { x: number; y: number }) =>
-    console.warn('updatePosition() NOT IMPLEMENTED'),
-  _customComponent: null,
-};
-
-class UIDialogService {
-  static REGISTRATION = {
-    name,
+  public static REGISTRATION = {
+    name: 'uiDialogService',
     altName: 'UIDialogService',
-    create: (): UIDialogService => {
+    create: ({ configuration = {} }) => {
       return new UIDialogService();
     },
   };
 
-  readonly name = name;
+  serviceImplementation = {
+    _dismiss: () => console.warn('dismiss() NOT IMPLEMENTED'),
+    _dismissAll: () => console.warn('dismissAll() NOT IMPLEMENTED'),
+    _create: () => console.warn('create() NOT IMPLEMENTED'),
+  };
 
-  /**
-   * Show a new UI dialog
-   *
-   * @param {DialogOptions} options - The dialog options
-   * @returns {string} The dialog id
-   */
-  show(options: DialogOptions): string {
-    return serviceImplementation._show(options);
+  constructor() {
+    super(UIDialogService.EVENTS);
+    this.serviceImplementation = {
+      ...this.serviceImplementation,
+    };
   }
 
-  /**
-   * Hide a specific dialog by id
-   *
-   * @param {string} id - The dialog id to hide
-   */
-  hide(id: string): void {
-    return serviceImplementation._hide(id);
+  public create({
+    id,
+    content,
+    contentProps,
+    onStart,
+    onDrag,
+    onStop,
+    centralize = false,
+    preservePosition = true,
+    isDraggable = true,
+    showOverlay = false,
+    defaultPosition,
+  }) {
+    return this.serviceImplementation._create({
+      id,
+      content,
+      contentProps,
+      onStart,
+      onDrag,
+      onStop,
+      centralize,
+      preservePosition,
+      isDraggable,
+      showOverlay,
+      defaultPosition,
+    });
   }
 
-  /**
-   * Hide all currently shown dialogs
-   */
-  hideAll(): void {
-    return serviceImplementation._hideAll();
+  public dismiss({ id }) {
+    return this.serviceImplementation._dismiss({ id });
   }
 
-  /**
-   * Check if there are any dialogs currently shown
-   *
-   * @returns {boolean} True if no dialogs are shown
-   */
-  isEmpty(): boolean {
-    return serviceImplementation._isEmpty();
+  public dismissAll() {
+    return this.serviceImplementation._dismissAll();
   }
 
-  /**
-   * Update the position of a specific dialog by id
-   *
-   * @param {string} id - The dialog id to update
-   * @param {{ x: number; y: number }} position - The new position
-   */
-  updatePosition(id: string, position: { x: number; y: number }): void {
-    return serviceImplementation._updatePosition(id, position);
-  }
-
-  /**
-   * This provides flexibility in customizing the Modal's default component
-   *
-   * @returns {React.Component}
-   */
-  getCustomComponent() {
-    return serviceImplementation._customComponent;
-  }
-
-  /**
-   * Set the service implementation
-   */
-  setServiceImplementation({
-    show,
-    hide,
-    hideAll,
-    isEmpty,
-    updatePosition,
-    customComponent,
-  }: any): void {
-    if (show) {
-      serviceImplementation._show = show;
+  public setServiceImplementation({
+    dismiss: dismissImplementation,
+    dismissAll: dismissAllImplementation,
+    create: createImplementation,
+  }) {
+    if (dismissImplementation) {
+      this.serviceImplementation._dismiss = dismissImplementation;
     }
-    if (hide) {
-      serviceImplementation._hide = hide;
+    if (dismissAllImplementation) {
+      this.serviceImplementation._dismissAll = dismissAllImplementation;
     }
-    if (hideAll) {
-      serviceImplementation._hideAll = hideAll;
-    }
-    if (isEmpty) {
-      serviceImplementation._isEmpty = isEmpty;
-    }
-    if (updatePosition) {
-      serviceImplementation._updatePosition = updatePosition;
-    }
-    if (customComponent) {
-      serviceImplementation._customComponent = customComponent;
+    if (createImplementation) {
+      this.serviceImplementation._create = createImplementation;
     }
   }
 }

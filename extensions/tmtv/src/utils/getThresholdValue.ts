@@ -1,17 +1,9 @@
-import { cache } from '@cornerstonejs/core';
 import * as csTools from '@cornerstonejs/tools';
 
-function getRoiStats(displaySet, annotations) {
-  const { imageIds } = displaySet;
-
-  const ptVolumeInfo = cache.getVolumeContainingImageId(imageIds[0]);
-
-  if (!ptVolumeInfo) {
-    throw new Error('No volume found for display set');
-  }
-
-  const { volume } = ptVolumeInfo;
-  const { voxelManager } = volume;
+function getRoiStats(referencedVolume, annotations) {
+  // roiStats
+  const { imageData } = referencedVolume;
+  const values = imageData.getPointData().getScalars().getData();
 
   // Todo: add support for other strategies
   const { fn, baseValue } = _getStrategyFn('max');
@@ -19,25 +11,25 @@ function getRoiStats(displaySet, annotations) {
 
   const boundsIJK = csTools.utilities.rectangleROITool.getBoundsIJKFromRectangleAnnotations(
     annotations,
-    volume
+    referencedVolume
   );
 
-  // Use the voxelManager's forEach method to iterate over the bounds
-  voxelManager.forEach(
-    ({ value: voxelValue }) => {
-      value = fn(voxelValue, value);
-    },
-    {
-      boundsIJK,
+  const [[iMin, iMax], [jMin, jMax], [kMin, kMax]] = boundsIJK;
+
+  for (let i = iMin; i <= iMax; i++) {
+    for (let j = jMin; j <= jMax; j++) {
+      for (let k = kMin; k <= kMax; k++) {
+        const offset = imageData.computeOffsetIndex([i, j, k]);
+        value = fn(values[offset], value);
+      }
     }
-  );
-
+  }
   return value;
 }
 
 function getThresholdValues(
   annotationUIDs,
-  ptDisplaySet,
+  referencedVolumes,
   config
 ): { ptLower: number; ptUpper: number; ctLower: number; ctUpper: number } {
   if (config.strategy === 'range') {
@@ -54,7 +46,7 @@ function getThresholdValues(
     csTools.annotation.state.getAnnotation(annotationUID)
   );
 
-  const ptValue = getRoiStats(ptDisplaySet, annotations);
+  const ptValue = getRoiStats(referencedVolumes[0], annotations);
 
   return {
     ctLower: -Infinity,

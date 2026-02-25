@@ -1,10 +1,10 @@
 import RectangleROIOptions from './Panels/RectangleROIOptions';
 
-export default function getToolbarModule() {
+export default function getToolbarModule({ commandsManager, servicesManager }) {
   return [
     {
       name: 'tmtv.RectangleROIThresholdOptions',
-      defaultComponent: RectangleROIOptions,
+      defaultComponent: () => RectangleROIOptions({ commandsManager, servicesManager }),
     },
   ];
 }

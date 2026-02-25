@@ -1,10 +1,10 @@
 import React, { useCallback } from 'react';
+import PropTypes from 'prop-types';
 //
 import PanelStudyBrowser from './StudyBrowser/PanelStudyBrowser';
 import getImageSrcFromImageId from './getImageSrcFromImageId';
 import getStudiesForPatientByMRN from './getStudiesForPatientByMRN';
 import requestDisplaySetCreationForStudy from './requestDisplaySetCreationForStudy';
-import { useSystem } from '@ohif/core';
 
 /**
  * Wraps the PanelStudyBrowser and provides features afforded by managers/services
@@ -13,11 +13,17 @@ import { useSystem } from '@ohif/core';
  * @param {object} commandsManager
  * @param {object} extensionManager
  */
-function WrappedPanelStudyBrowser() {
-  const { extensionManager } = useSystem();
+function WrappedPanelStudyBrowser({
+  commandsManager,
+  extensionManager,
+  servicesManager,
+  renderHeader,
+  getCloseIcon,
+  tab,
+}) {
   // TODO: This should be made available a different way; route should have
   // already determined our datasource
-  const [dataSource] = extensionManager.getActiveDataSource();
+  const dataSource = extensionManager.getDataSources()[0];
   const _getStudiesForPatientByMRN = getStudiesForPatientByMRN.bind(null, dataSource);
   const _getImageSrcFromImageId = useCallback(
     _createGetImageSrcFromImageIdFn(extensionManager),
@@ -30,10 +36,14 @@ function WrappedPanelStudyBrowser() {
 
   return (
     <PanelStudyBrowser
+      servicesManager={servicesManager}
       dataSource={dataSource}
       getImageSrc={_getImageSrcFromImageId}
       getStudiesForPatientByMRN={_getStudiesForPatientByMRN}
       requestDisplaySetCreationForStudy={_requestDisplaySetCreationForStudy}
+      renderHeader={renderHeader}
+      getCloseIcon={getCloseIcon}
+      tab={tab}
     />
   );
 }
@@ -59,5 +69,11 @@ function _createGetImageSrcFromImageIdFn(extensionManager) {
     throw new Error('Required command not found');
   }
 }
+
+WrappedPanelStudyBrowser.propTypes = {
+  commandsManager: PropTypes.object.isRequired,
+  extensionManager: PropTypes.object.isRequired,
+  servicesManager: PropTypes.object.isRequired,
+};
 
 export default WrappedPanelStudyBrowser;

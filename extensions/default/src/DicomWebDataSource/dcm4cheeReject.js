@@ -1,4 +1,4 @@
-export default function (wadoRoot, getAuthrorizationHeader) {
+export default function (wadoRoot) {
   return {
     series: (StudyInstanceUID, SeriesInstanceUID) => {
       return new Promise((resolve, reject) => {
@@ -10,12 +10,6 @@ export default function (wadoRoot, getAuthrorizationHeader) {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', url, true);
 
-        const headers = getAuthrorizationHeader();
-
-        for (const key in headers) {
-          xhr.setRequestHeader(key, headers[key]);
-        }
-
         //Send the proper header information along with the request
         // TODO -> Auth when we re-add authorization.
 
@@ -25,16 +19,12 @@ export default function (wadoRoot, getAuthrorizationHeader) {
           //Call a function when the state changes.
           if (xhr.readyState == 4) {
             switch (xhr.status) {
-              case 200:
               case 204:
                 resolve(xhr.responseText);
 
                 break;
               case 404:
                 reject('Your dataSource does not support reject functionality');
-              default:
-                reject(`Unexpected status code: ${xhr.status}`);
-                break;
             }
           }
         };

@@ -1,3 +1,4 @@
+import { hydrateStructuredReport } from '@ohif/extension-cornerstone-dicom-sr';
 import { assign } from 'xstate';
 
 const RESPONSE = {
@@ -57,6 +58,7 @@ const machineConfiguration = {
             actions: ['setPreviousState'],
           },
         ],
+        // Unused? We may only do PROMPT_HYDRATE_SR now?
         SET_TRACKED_SERIES: [
           {
             target: 'tracking',
@@ -122,22 +124,8 @@ const machineConfiguration = {
         UNTRACK_SERIES: [
           {
             target: 'tracking',
-            actions: ['removeTrackedSeries', 'setIsDirty', 'clearDisplaySetHydratedState'],
+            actions: ['removeTrackedSeries', 'setIsDirty'],
             cond: 'hasRemainingTrackedSeries',
-          },
-          {
-            target: 'idle',
-          },
-        ],
-        UNTRACK_ALL: [
-          {
-            target: 'tracking',
-            actions: [
-              'clearContext',
-              'setIsDirtyToClean',
-              'clearDisplaySetHydratedState',
-              'clearAllMeasurements',
-            ],
           },
           {
             target: 'idle',
@@ -160,15 +148,6 @@ const machineConfiguration = {
             target: 'tracking',
           },
         ],
-        CHECK_DIRTY: {
-          target: 'promptHasDirtyAnnotations',
-          cond: 'hasDirtyAndSimplified',
-        },
-        PROMPT_HYDRATE_SR: {
-          target: 'promptHydrateStructuredReport',
-          cond: 'isSimplifiedConfig',
-          actions: ['clearAllMeasurements', 'clearDisplaySetHydratedState'],
-        },
       },
     },
     promptTrackNewSeries: {
@@ -237,16 +216,6 @@ const machineConfiguration = {
       invoke: {
         src: 'promptSaveReport',
         onDone: [
-          {
-            target: 'tracking',
-            actions: [
-              'clearAllMeasurements',
-              'clearDisplaySetHydratedState',
-              'setIsDirty',
-              'updatedViewports',
-            ],
-            cond: 'simplifiedAndLoadSR',
-          },
           // "clicked the save button"
           // - should clear all measurements
           // - show DICOM SR
@@ -342,28 +311,6 @@ const machineConfiguration = {
           {
             target: 'off',
           },
-        ],
-      },
-    },
-    promptHasDirtyAnnotations: {
-      invoke: {
-        src: 'promptHasDirtyAnnotations',
-        onDone: [
-          {
-            target: 'tracking',
-            actions: [
-              'clearAllMeasurements',
-              'clearDisplaySetHydratedState',
-              'setIsDirty',
-              'updatedViewports',
-            ],
-            cond: 'shouldSetStudyAndSeries',
-          },
-          {
-            target: 'promptSaveReport',
-            cond: 'shouldPromptSaveReport',
-          },
-          { target: 'tracking' },
         ],
       },
     },

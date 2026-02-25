@@ -1,6 +1,4 @@
-import { utils } from '@ohif/core';
-
-const { toNumber } = utils;
+import toNumber from '@ohif/core/src/utils/toNumber';
 
 /**
  * Check if the frames in a series has different dimensions
@@ -19,7 +17,7 @@ export default function areAllImageDimensionsEqual(instances: Array<any>): boole
     const instance = instances[i];
     const { Rows, Columns } = instance;
 
-    if (toNumber(Rows) !== firstImageRows || toNumber(Columns) !== firstImageColumns) {
+    if (Rows !== firstImageRows || Columns !== firstImageColumns) {
       return false;
     }
   }

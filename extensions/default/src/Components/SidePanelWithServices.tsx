@@ -1,64 +1,46 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { SidePanel } from '@ohif/ui-next';
+import { SidePanel as NewSidePanel } from '@ohif/ui-next';
+import { SidePanel as OldSidePanel } from '@ohif/ui';
+import { useAppConfig } from '@state';
 import { Types } from '@ohif/core';
 
 export type SidePanelWithServicesProps = {
   servicesManager: AppTypes.ServicesManager;
   side: 'left' | 'right';
-  className?: string;
+  className: string;
   activeTabIndex: number;
-  tabs?: any;
+  tabs: any;
   expandedWidth?: number;
-  onClose: () => void;
-  onOpen: () => void;
-  isExpanded: boolean;
-  collapsedWidth?: number;
-  expandedInsideBorderSize?: number;
-  collapsedInsideBorderSize?: number;
-  collapsedOutsideBorderSize?: number;
 };
 
 const SidePanelWithServices = ({
   servicesManager,
   side,
   activeTabIndex: activeTabIndexProp,
-  isExpanded,
   tabs: tabsProp,
-  onOpen,
-  onClose,
+  expandedWidth,
   ...props
 }: SidePanelWithServicesProps) => {
   const panelService = servicesManager?.services?.panelService;
 
   // Tracks whether this SidePanel has been opened at least once since this SidePanel was inserted into the DOM.
   // Thus going to the Study List page and back to the viewer resets this flag for a SidePanel.
-  const [sidePanelExpanded, setSidePanelExpanded] = useState(isExpanded);
-  const [activeTabIndex, setActiveTabIndex] = useState(activeTabIndexProp ?? 0);
-  const [closedManually, setClosedManually] = useState(false);
+  const [hasBeenOpened, setHasBeenOpened] = useState(false);
+  const [activeTabIndex, setActiveTabIndex] = useState(activeTabIndexProp);
   const [tabs, setTabs] = useState(tabsProp ?? panelService.getPanels(side));
+  const [appConfig] = useAppConfig();
+
+  const handleSidePanelOpen = useCallback(() => {
+    setHasBeenOpened(true);
+  }, []);
 
   const handleActiveTabIndexChange = useCallback(({ activeTabIndex }) => {
     setActiveTabIndex(activeTabIndex);
   }, []);
 
-  const handleOpen = useCallback(() => {
-    setSidePanelExpanded(true);
-    onOpen?.();
-  }, [onOpen]);
-
-  const handleClose = useCallback(() => {
-    setSidePanelExpanded(false);
-    setClosedManually(true);
-    onClose?.();
-  }, [onClose]);
-
-  useEffect(() => {
-    setSidePanelExpanded(isExpanded);
-  }, [isExpanded]);
-
   /** update the active tab index from outside */
   useEffect(() => {
-    setActiveTabIndex(activeTabIndexProp ?? 0);
+    setActiveTabIndex(activeTabIndexProp);
   }, [activeTabIndexProp]);
 
   useEffect(() => {
@@ -82,12 +64,9 @@ const SidePanelWithServices = ({
     const activatePanelSubscription = panelService.subscribe(
       panelService.EVENTS.ACTIVATE_PANEL,
       (activatePanelEvent: Types.ActivatePanelEvent) => {
-        if (sidePanelExpanded || activatePanelEvent.forceActive) {
+        if (!hasBeenOpened || activatePanelEvent.forceActive) {
           const tabIndex = tabs.findIndex(tab => tab.id === activatePanelEvent.panelId);
           if (tabIndex !== -1) {
-            if (!closedManually) {
-              setSidePanelExpanded(true);
-            }
             setActiveTabIndex(tabIndex);
           }
         }
@@ -97,7 +76,9 @@ const SidePanelWithServices = ({
     return () => {
       activatePanelSubscription.unsubscribe();
     };
-  }, [tabs, sidePanelExpanded, panelService, closedManually]);
+  }, [tabs, hasBeenOpened, panelService]);
+
+  const SidePanel = appConfig?.useExperimentalUI ? NewSidePanel : OldSidePanel;
 
   return (
     <SidePanel
@@ -105,11 +86,10 @@ const SidePanelWithServices = ({
       side={side}
       tabs={tabs}
       activeTabIndex={activeTabIndex}
-      isExpanded={sidePanelExpanded}
-      onOpen={handleOpen}
-      onClose={handleClose}
+      onOpen={handleSidePanelOpen}
       onActiveTabIndexChange={handleActiveTabIndexChange}
-    />
+      expandedWidth={expandedWidth}
+    ></SidePanel>
   );
 };
 

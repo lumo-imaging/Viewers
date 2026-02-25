@@ -1,8 +1,7 @@
 import objectHash from 'object-hash';
-import { hotkeys as mouseTrapAPI } from '../utils';
+import { hotkeys } from '../utils';
+import isequal from 'lodash.isequal';
 import Hotkey from './Hotkey';
-import migrateOldHotkeyDefinitions from '../utils/hotkeys/migrateHotkeys';
-import pubSubServiceInterface from '../services/_shared/pubSubServiceInterface';
 
 /**
  *
@@ -13,40 +12,23 @@ import pubSubServiceInterface from '../services/_shared/pubSubServiceInterface';
  * @property {String} label - Display name for hotkey
  * @property {String[]} keys - Keys to bind; Follows Mousetrap.js binding syntax
  */
+
 export class HotkeysManager {
   private _servicesManager: AppTypes.ServicesManager;
-  private _commandsManager: AppTypes.CommandsManager;
-  private isEnabled: boolean = true;
-  public hotkeyDefinitions: Record<string, any> = {};
-  public hotkeyDefaults: any[] = [];
 
-  public static EVENTS: Record<string, string> = {
-    HOTKEY_PRESSED: 'event::hotkeysManager:hotkeyPressed',
-  };
-  public EVENTS: Record<string, string>;
-  public listeners: Record<string, Array<{ id: string; callback: (data: unknown) => void }> | undefined> = {};
-  public subscribe: (eventName: string, callback: (data: unknown) => void) => { unsubscribe: () => void };
-  public _broadcastEvent: (eventName: string, callbackProps: unknown) => void;
-  public _unsubscribe: (eventName: string, listenerId: string) => void;
-  public _isValidEvent: (eventName: string) => boolean;
+  constructor(commandsManager, servicesManager: AppTypes.ServicesManager) {
+    this.hotkeyDefinitions = {};
+    this.hotkeyDefaults = [];
+    this.isEnabled = true;
 
-  constructor(
-    commandsManager: AppTypes.CommandsManager,
-    servicesManager: AppTypes.ServicesManager
-  ) {
+    if (!commandsManager) {
+      throw new Error(
+        'HotkeysManager instantiated without a commandsManager. Hotkeys will be unable to find and run commands.'
+      );
+    }
+
     this._servicesManager = servicesManager;
     this._commandsManager = commandsManager;
-
-    this.EVENTS = HotkeysManager.EVENTS;
-    this.subscribe = pubSubServiceInterface.subscribe.bind(this);
-    this._broadcastEvent = pubSubServiceInterface._broadcastEvent.bind(this);
-    this._unsubscribe = pubSubServiceInterface._unsubscribe.bind(this);
-    this._isValidEvent = pubSubServiceInterface._isValidEvent.bind(this);
-
-    // Check for old hotkey definitions format and migrate if needed
-    migrateOldHotkeyDefinitions({
-      generateHash: this.generateHash,
-    });
   }
 
   /**
@@ -55,12 +37,7 @@ export class HotkeysManager {
    * @param {*} event
    */
   record(event) {
-    return mouseTrapAPI.record(event);
-  }
-
-  cancel() {
-    mouseTrapAPI.stopRecord();
-    mouseTrapAPI.unpause();
+    return hotkeys.record(event);
   }
 
   /**
@@ -69,7 +46,7 @@ export class HotkeysManager {
    */
   disable() {
     this.isEnabled = false;
-    mouseTrapAPI.pause();
+    hotkeys.pause();
   }
 
   /**
@@ -77,35 +54,22 @@ export class HotkeysManager {
    */
   enable() {
     this.isEnabled = true;
-    mouseTrapAPI.unpause();
+    hotkeys.unpause();
   }
 
   /**
-   * Uses most recent
-   *
-   * @returns {undefined}
-   */
-  restoreDefaultBindings() {
-    this.setHotkeys(this.hotkeyDefaults);
-  }
-
-  /**
-   *
-   */
-  destroy() {
-    this.hotkeyDefaults = [];
-    this.hotkeyDefinitions = {};
-    mouseTrapAPI.reset();
-  }
-
-  /**
-   * Registers a list of hotkey definitions.
+   * Registers a list of hotkeydefinitions.
    *
    * @param {HotkeyDefinition[] | Object} [hotkeyDefinitions=[]] Contains hotkeys definitions
    */
-  setHotkeys(hotkeyDefinitions = []) {
+  setHotkeys(hotkeyDefinitions = [], name = 'hotkey-definitions') {
     try {
       const definitions = this.getValidDefinitions(hotkeyDefinitions);
+      if (isequal(definitions, this.hotkeyDefaults)) {
+        localStorage.removeItem(name);
+      } else {
+        localStorage.setItem(name, JSON.stringify(definitions));
+      }
       definitions.forEach(definition => this.registerHotkeys(definition));
     } catch (error) {
       const { uiNotificationService } = this._servicesManager.services;
@@ -117,13 +81,6 @@ export class HotkeysManager {
     }
   }
 
-  generateHash(definition) {
-    return objectHash({
-      commandName: definition.commandName,
-      commandOptions: definition.commandOptions || {},
-    });
-  }
-
   /**
    * Set default hotkey bindings. These
    * values are used in `this.restoreDefaultBindings`.
@@ -133,25 +90,6 @@ export class HotkeysManager {
   setDefaultHotKeys(hotkeyDefinitions = []) {
     const definitions = this.getValidDefinitions(hotkeyDefinitions);
     this.hotkeyDefaults = definitions;
-
-    // Get user preferred keys from localStorage
-    const userPreferredKeys = JSON.parse(localStorage.getItem('user-preferred-keys') || '{}');
-
-    // Update definitions with user preferred keys before setting
-    const updatedDefinitions = definitions.map(definition => {
-      const commandHash = this.generateHash(definition);
-      // If user has a preferred key binding, use it
-      if (userPreferredKeys[commandHash]) {
-        return {
-          ...definition,
-          keys: userPreferredKeys[commandHash],
-        };
-      }
-
-      return definition;
-    });
-
-    this.setHotkeys(updatedDefinitions);
   }
 
   /**
@@ -164,13 +102,6 @@ export class HotkeysManager {
     const definitions = Array.isArray(hotkeyDefinitions)
       ? [...hotkeyDefinitions]
       : this._parseToArrayLike(hotkeyDefinitions);
-
-    // make sure isEditable is true for all definitions if not provided
-    definitions.forEach(definition => {
-      if (definition.isEditable === undefined) {
-        definition.isEditable = true;
-      }
-    });
 
     return definitions;
   }
@@ -211,6 +142,18 @@ export class HotkeysManager {
    * Return HotkeyDefinition object like based on given property name and property value
    * @param {string} propertyName property name of hotkey definition object
    * @param {object} propertyValue property value of hotkey definition object
+   *
+   * @example
+   *
+   * const hotKeyObj = {hotKeyDefA: {keys:[],....}}
+   *
+   * const parsed = _parseToHotKeyObj(Object.keys(hotKeyDefA)[0], hotKeyObj[hotKeyDefA]);
+   *  {
+   *   commandName: hotKeyDefA,
+   *   keys: [],
+   *   ....
+   *  }
+   *
    */
   _parseToHotKeyObj(propertyName, propertyValue) {
     return {
@@ -220,44 +163,65 @@ export class HotkeysManager {
   }
 
   /**
-   * (Unbinds and) binds the specified command to one or more key combinations.
-   * When the hotkey combination is triggered, the command name and active contexts
-   * are used to locate and execute the appropriate command.
+   * (unbinds and) binds the specified command to one or more key combinations.
+   * When a hotkey combination is triggered, the command name and active contexts
+   * are used to locate the correct command to call.
    *
-   * @param hotkey - The hotkey definition object.
-   * @throws {Error} Throws an error if no commandName is provided.
+   * @param {HotkeyDefinition} command
+   * @param {String} extension
+   * @returns {undefined}
    */
-  registerHotkeys({
-    commandName,
-    commandOptions = {},
-    context,
-    keys,
-    label,
-    isEditable,
-  }: Hotkey): void {
+  registerHotkeys(
+    { commandName, commandOptions = {}, context, keys, label, isEditable }: Hotkey = {},
+    extension
+  ) {
     if (!commandName) {
       throw new Error(`No command was defined for hotkey "${keys}"`);
     }
 
-    const commandHash = this.generateHash({ commandName, commandOptions });
-    const existingHotkey = this.hotkeyDefinitions[commandHash];
+    const commandHash = objectHash({ commandName, commandOptions });
+    const options = Object.keys(commandOptions).length ? JSON.stringify(commandOptions) : 'no';
+    const previouslyRegisteredDefinition = this.hotkeyDefinitions[commandHash];
 
-    // If the hotkey has already been registered with the same keys, skip re-registration.
-    if (existingHotkey && existingHotkey.keys === keys) {
-      console.debug('HotkeysManager: Identical hotkey registration skipped.');
-      return;
+    if (previouslyRegisteredDefinition) {
+      const previouslyRegisteredKeys = previouslyRegisteredDefinition.keys;
+      this._unbindHotkeys(commandName, previouslyRegisteredKeys);
+      // log.info(
+      //   `[hotkeys] Unbinding ${commandName} with ${options} options from ${previouslyRegisteredKeys}`
+      // );
     }
 
-    const userPreferredKeys = JSON.parse(localStorage.getItem('user-preferred-keys') || '{}');
-
-    if (existingHotkey) {
-      userPreferredKeys[commandHash] = keys;
-      localStorage.setItem('user-preferred-keys', JSON.stringify(userPreferredKeys));
-      this._unbindHotkeys(commandName, existingHotkey.keys);
-    }
-
-    this.hotkeyDefinitions[commandHash] = { commandName, commandOptions, keys, label, isEditable };
+    // Set definition & bind
+    this.hotkeyDefinitions[commandHash] = {
+      commandName,
+      commandOptions,
+      keys,
+      label,
+      isEditable,
+    };
     this._bindHotkeys(commandName, commandOptions, context, keys);
+    // log.info(
+    //   `[hotkeys] Binding ${commandName} with ${options} from ${context ||
+    //   'default'} options to ${keys}`
+    // );
+  }
+
+  /**
+   * Uses most recent
+   *
+   * @returns {undefined}
+   */
+  restoreDefaultBindings() {
+    this.setHotkeys(this.hotkeyDefaults);
+  }
+
+  /**
+   *
+   */
+  destroy() {
+    this.hotkeyDefaults = [];
+    this.hotkeyDefinitions = {};
+    hotkeys.reset();
   }
 
   /**
@@ -277,17 +241,10 @@ export class HotkeysManager {
     const isKeyArray = keys instanceof Array;
     const combinedKeys = isKeyArray ? keys.join('+') : keys;
 
-    mouseTrapAPI.bind(combinedKeys, evt => {
+    hotkeys.bind(combinedKeys, evt => {
       evt.preventDefault();
       evt.stopPropagation();
       this._commandsManager.runCommand(commandName, { evt, ...commandOptions }, context);
-      this._broadcastEvent(HotkeysManager.EVENTS.HOTKEY_PRESSED, {
-        commandName,
-        commandOptions,
-        keys: combinedKeys,
-        context,
-        evt,
-      });
     });
   }
 
@@ -312,7 +269,7 @@ export class HotkeysManager {
       return;
     }
 
-    mouseTrapAPI.unbind(keys);
+    hotkeys.unbind(keys);
   }
 }
 

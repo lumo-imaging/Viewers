@@ -1,7 +1,5 @@
 import { cache, imageLoadPoolManager, Enums } from '@cornerstonejs/core';
-import zip from 'lodash.zip';
-import compact from 'lodash.compact';
-import flatten from 'lodash.flatten';
+import { compact, flatten, zip } from 'lodash';
 
 // Map of volumeId and SeriesInstanceId
 const volumeIdMapsToLoad = new Map<string, string>();
@@ -110,7 +108,7 @@ export default function interleaveTopToBottom({
   volumes.forEach(volume => {
     const requests = volume.getImageLoadRequests();
 
-    if (!requests?.[0]?.imageId) {
+    if (!requests.length || !requests[0] || !requests[0].imageId) {
       return;
     }
 
