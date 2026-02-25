@@ -53,19 +53,19 @@
 
     <link
       rel="shortcut icon"
-      href="<%= PUBLIC_URL %>assets/favicon.ico"
+      href="<%= PUBLIC_URL %>assets/Lumo_favicon.ico"
     />
     <link
       rel="icon"
       type="image/png"
       sizes="16x16"
-      href="<%= PUBLIC_URL %>assets/favicon-16x16.png"
+      href="<%= PUBLIC_URL %>assets/Lumo-16x16.png"
     />
     <link
       rel="icon"
       type="image/png"
       sizes="32x32"
-      href="<%= PUBLIC_URL %>assets/favicon-32x32.png"
+      href="<%= PUBLIC_URL %>assets/Lumo-32x32.png"
     />
     <link
       rel="apple-touch-icon"
@@ -183,10 +183,6 @@
       href="<%= PUBLIC_URL %>assets/yandex-browser-manifest.json"
     />
 
-    <!-- Built with: https://polyfill.io/v3/url-builder/ -->
-    <!-- Targets IE11 -->
-    <!-- <script
-    src="https://polyfill.io/v3/polyfill.min.js?flags=gated&features=default%2CObject.values%2CArray.prototype.flat%2CObject.entries%2CSymbol%2CArray.prototype.includes%2CString.prototype.repeat%2CArray.prototype.find"></script>!-->
     <script
       rel="preload"
       as="script"
@@ -200,7 +196,7 @@
       src="<%= PUBLIC_URL %>init-service-worker.js"
     ></script>
 
-    <title>OHIF Viewer</title>
+    <title>Lumo Viewer</title>
 
     <!-- WEB FONTS -->
     <link
@@ -214,6 +210,12 @@
       rel="preload"
       as="style"
     />
+    <script>
+      function browserImportFunction(moduleId) {
+        return import(moduleId);
+      }
+    </script>
+
 
     <!-- EXTENSIONS -->
     <!-- <script type="text/javascript" src="path/to/some-extension.js"></script>

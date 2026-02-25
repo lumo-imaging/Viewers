@@ -127,6 +127,7 @@ const ptAXIAL = {
         source: true,
         target: false,
         options: {
+          syncColormap: false,
           syncInvertState: false,
         },
       },
@@ -174,6 +175,7 @@ const ptSAGITTAL = {
         source: true,
         target: false,
         options: {
+          syncColormap: false,
           syncInvertState: false,
         },
       },
@@ -221,6 +223,7 @@ const ptCORONAL = {
         source: true,
         target: false,
         options: {
+          syncColormap: false,
           syncInvertState: false,
         },
       },
@@ -277,6 +280,7 @@ const fusionAXIAL = {
         source: false,
         target: true,
         options: {
+          syncColormap: false,
           syncInvertState: false,
         },
       },
@@ -343,6 +347,7 @@ const fusionSAGITTAL = {
         source: false,
         target: true,
         options: {
+          syncColormap: false,
           syncInvertState: false,
         },
       },
@@ -409,6 +414,7 @@ const fusionCORONAL = {
         source: false,
         target: true,
         options: {
+          syncColormap: false,
           syncInvertState: false,
         },
       },
@@ -460,6 +466,7 @@ const mipSAGITTAL = {
         source: true,
         target: false,
         options: {
+          syncColormap: false,
           syncInvertState: false,
         },
       },

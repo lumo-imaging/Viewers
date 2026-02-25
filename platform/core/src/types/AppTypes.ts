@@ -14,10 +14,15 @@ import UserAuthenticationServiceType from '../services/UserAuthenticationService
 import PanelServiceType from '../services/PanelService';
 import UIDialogServiceType from '../services/UIDialogService';
 import UIViewportDialogServiceType from '../services/UIViewportDialogService';
+import StudyPrefetcherServiceType from '../services/StudyPrefetcherService';
 
 import ServicesManagerType from '../services/ServicesManager';
 import CommandsManagerType from '../classes/CommandsManager';
 import ExtensionManagerType from '../extensions/ExtensionManager';
+
+import Hotkey from '../classes/Hotkey';
+
+import { StepOptions, TourOptions } from 'shepherd.js';
 
 declare global {
   namespace AppTypes {
@@ -39,6 +44,7 @@ declare global {
     export type UIDialogService = UIDialogServiceType;
     export type UIViewportDialogService = UIViewportDialogServiceType;
     export type PanelService = PanelServiceType;
+    export type StudyPrefetcherService = StudyPrefetcherServiceType;
 
     export interface Managers {
       servicesManager?: ServicesManager;
@@ -62,6 +68,82 @@ declare global {
       uiDialogService?: UIDialogServiceType;
       uiViewportDialogService?: UIViewportDialogServiceType;
       panelService?: PanelServiceType;
+      studyPrefetcherService?: StudyPrefetcherServiceType;
+    }
+    export interface Config {
+      routerBasename?: string;
+      customizationService?: any;
+      extensions?: string[];
+      modes?: string[];
+      experimentalStudyBrowserSort?: boolean;
+      defaultDataSourceName?: string;
+      hotkeys?: Record<string, Hotkey> | Hotkey[];
+      useSharedArrayBuffer?: 'AUTO' | 'FALSE' | 'TRUE';
+      preferSizeOverAccuracy?: boolean;
+      useNorm16Texture?: boolean;
+      useCPURendering?: boolean;
+      strictZSpacingForVolumeViewport?: boolean;
+      useCursors?: boolean;
+      maxCacheSize?: number;
+      max3DTextureSize?: number;
+      showWarningMessageForCrossOrigin?: boolean;
+      showCPUFallbackMessage?: boolean;
+      maxNumRequests?: {
+        interaction?: number;
+        prefetch?: number;
+        thumbnail?: number;
+      };
+      disableEditing?: boolean;
+      maxNumberOfWebWorkers?: number;
+      acceptHeader?: string[];
+      investigationalUseDialog?: {
+        option: 'always' | 'never' | 'configure';
+        days?: number;
+      };
+      groupEnabledModesFirst?: boolean;
+      disableConfirmationPrompts?: boolean;
+      showPatientInfo?: 'visible' | 'visibleCollapsed' | 'disabled' | 'visibleReadOnly';
+      requestTransferSyntaxUID?: string;
+      omitQuotationForMultipartRequest?: boolean;
+      modesConfiguration?: {
+        [key: string]: object;
+      };
+      showLoadingIndicator?: boolean;
+      supportsWildcard?: boolean;
+      allowMultiSelectExport?: boolean;
+      activateViewportBeforeInteraction?: boolean;
+      autoPlayCine?: boolean;
+      showStudyList?: boolean;
+      whiteLabeling?: any;
+      httpErrorHandler?: any;
+      addWindowLevelActionMenu?: boolean;
+      dangerouslyUseDynamicConfig?: {
+        enabled: boolean;
+        regex: RegExp;
+      };
+      onConfiguration?: (dicomWebConfig: any, options: any) => any;
+      dataSources?: any;
+      oidc?: any;
+      peerImport?: (moduleId: string) => Promise<any>;
+      studyPrefetcher: {
+        enabled: boolean;
+        displaySetsCount: number;
+        maxNumPrefetchRequests: number;
+        order: 'closest' | 'downward' | 'upward';
+      };
+      tours?: Array<{
+        id: string;
+        steps: StepOptions[];
+        tourOptions: TourOptions;
+        route: string;
+      }>;
+    }
+
+    export interface Test {
+      services?: Services;
+      commandsManager?: CommandsManager;
+      extensionManager?: ExtensionManager;
+      config?: Config;
     }
   }
 
@@ -70,4 +152,6 @@ declare global {
     AppTypes.Managers & {
       [key: string]: any;
     };
+
+  export type withTestTypes<T = object> = T & AppTypes.Test;
 }

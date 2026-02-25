@@ -22,6 +22,7 @@ const _generateReport = (measurementData, additionalFindingTypes, options = {}) 
     measurementData,
     additionalFindingTypes
   );
+  console.log(filteredToolState);
 
   const report = MeasurementReport.generateReport(
     filteredToolState,

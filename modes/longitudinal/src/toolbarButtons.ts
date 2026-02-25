@@ -21,6 +21,7 @@ const toolbarButtons: Button[] = [
       // group evaluate to determine which item should move to the top
       evaluate: 'evaluate.group.promoteToPrimaryIfCornerstoneToolNotActiveInTheList',
       primary: createButton({
+        // This creates the button in the UI, the button is disabled if it is not registered in the measurement service mappings factory
         id: 'Length',
         icon: 'tool-length',
         label: 'Length',
