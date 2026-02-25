@@ -39,61 +39,33 @@ module.exports = {
         pale: '#7bb2ce',
       },
 
-      // primary: {
-      //   light: '#5acce6',
-      //   main: '#0944b3',
-      //   dark: '#090c29',
-      //   active: '#348cfd',
-      // },
-      //
-      // inputfield: {
-      //   main: '#3a3f99',
-      //   disabled: '#2b166b',
-      //   focus: '#5acce6',
-      //   placeholder: '#39383f',
-      // },
-      //
-      // secondary: {
-      //   light: '#3a3f99',
-      //   main: '#2b166b',
-      //   dark: '#041c4a',
-      //   active: '#1f1f27',
-      // },
-      //
-      // common: {
-      //   bright: '#e1e1e1',
-      //   light: '#a19fad',
-      //   main: '#fff',
-      //   dark: '#726f7e',
-      //   active: '#2c3074',
-      // },
       primary: {
-        light: '#037978', // Lighter shade of main color
-        main: '#25a5be', // Your chosen main color
-        dark: '#007a8c', // Darker shade of main color
-        active: '#49b9cc', // Slightly lighter and vibrant for active elements
+        light: '#5acce6',
+        main: '#0944b3',
+        dark: '#090c29',
+        active: '#348cfd',
       },
 
       inputfield: {
-        main: '#58b9c6', // Soft blue-green, similar to main color
-        disabled: '#b2e2e8', // Very light blue-green for disabled fields
-        focus: '#67d1df', // Lighter shade for focus
-        placeholder: '#a0dce0', // Pale blue-green for placeholders
+        main: '#3a3f99',
+        disabled: '#2b166b',
+        focus: '#5acce6',
+        placeholder: '#39383f',
       },
 
       secondary: {
-        light: '#80ced7', // Light blue-green, secondary light
-        main: '#1d8fa1', // Deeper blue-green, secondary main
-        dark: '#006374', // Darker blue-green, secondary dark
-        active: '#34a0a4', // Active blue-green, secondary active
+        light: '#3a3f99',
+        main: '#2b166b',
+        dark: '#041c4a',
+        active: '#1f1f27',
       },
 
       common: {
-        bright: '#e1e1e1', // Keeping it as is
-        light: '#a19fad', // Keeping it as is
-        main: '#fff', // Keeping it as is
-        dark: '#726f7e', // Keeping it as is
-        active: '#2c3074', // Keeping it as is
+        bright: '#e1e1e1',
+        light: '#a19fad',
+        main: '#fff',
+        dark: '#726f7e',
+        active: '#2c3074',
       },
 
       customgreen: {

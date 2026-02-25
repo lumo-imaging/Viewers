@@ -69,6 +69,8 @@ module.exports = (env, argv) => {
         // Hoisted Yarn Workspace Modules
         path.resolve(__dirname, '../../../node_modules'),
         SRC_DIR,
+        path.resolve(__dirname, '/home/xmh/Lumo/lumoDoc/Viewers/3d/node_modules'),
+        path.resolve(__dirname, '/home/xmh/Lumo/lumoDoc/Viewers/dicom-3d/node_modules'),
       ],
     },
     plugins: [
@@ -143,7 +145,7 @@ module.exports = (env, argv) => {
       // http2: true,
       // https: true,
       open: true,
-      port: 3000,
+      port: 8899,
       client: {
         overlay: { errors: true, warnings: false },
       },
@@ -169,7 +171,6 @@ module.exports = (env, argv) => {
         index: PUBLIC_URL + 'index.html',
       },
       headers: {
-        "Cross-Origin-Resource-Policy": "same-origin",
         'Cross-Origin-Embedder-Policy': 'require-corp',
         'Cross-Origin-Opener-Policy': 'same-origin',
       },
