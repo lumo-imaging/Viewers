@@ -13,7 +13,7 @@ function ViewportPane({
   isActive,
   onDrop,
   onDoubleClick,
-  onInteraction = () => {},
+  onInteraction,
   acceptDropsFor,
 }) {
   let dropElement = null;
@@ -58,15 +58,13 @@ function ViewportPane({
       // onInteractionHandler...
       // https://reactjs.org/docs/events.html#mouse-events
       // https://stackoverflow.com/questions/8378243/catch-scrolling-event-on-overflowhidden-element
-      // Use onPointerDown so that for the config property activateViewportBeforeInteraction===false,
-      // a touch drag will activate the viewport as well as apply the tool selected.
-      onPointerDown={onInteractionHandler}
+      onMouseDown={onInteractionHandler}
       onDoubleClick={onDoubleClick}
       onClick={onInteractionHandler}
       onScroll={onInteractionHandler}
       onWheel={onInteractionHandler}
       className={classnames(
-        'group/pane h-full w-full overflow-hidden rounded-md transition duration-300',
+        'hover:border-primary-light group h-full w-full overflow-hidden rounded-md transition duration-300',
         {
           'border-primary-light border-2': isActive,
           'border-2 border-transparent': !isActive,
@@ -79,10 +77,10 @@ function ViewportPane({
     >
       <div
         className={classnames(
-          'h-full w-full overflow-hidden rounded-md',
+          'h-full w-full overflow-hidden rounded-md group-hover:border-transparent',
           {
             'border border-transparent': isActive,
-            'border-secondary-light group-hover/pane:border-primary-light/70 border': !isActive,
+            'border-secondary-light border': !isActive,
           },
           className
         )}
@@ -108,6 +106,12 @@ ViewportPane.propTypes = {
   onInteraction: PropTypes.func.isRequired,
   /** Executed when the pane is double clicked */
   onDoubleClick: PropTypes.func,
+};
+
+const noop = () => {};
+
+ViewportPane.defaultProps = {
+  onInteraction: noop,
 };
 
 export default ViewportPane;

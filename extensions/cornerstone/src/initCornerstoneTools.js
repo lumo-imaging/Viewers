@@ -1,14 +1,13 @@
 import {
   PanTool,
   WindowLevelTool,
-  SegmentBidirectionalTool,
   StackScrollTool,
-  VolumeRotateTool,
+  StackScrollMouseWheelTool,
   ZoomTool,
+  VolumeRotateMouseWheelTool,
   MIPJumpToClickTool,
   LengthTool,
   RectangleROITool,
-  RectangleROIThresholdTool,
   EllipticalROITool,
   CircleROITool,
   BidirectionalTool,
@@ -17,31 +16,19 @@ import {
   ProbeTool,
   AngleTool,
   CobbAngleTool,
+  PlanarFreehandROITool,
   MagnifyTool,
   CrosshairsTool,
-  RectangleScissorsTool,
-  SphereScissorsTool,
-  CircleScissorsTool,
-  BrushTool,
-  PaintFillTool,
+  SegmentationDisplayTool,
   init,
   addTool,
   annotation,
   ReferenceLinesTool,
   TrackballRotateTool,
-  AdvancedMagnifyTool,
-  UltrasoundDirectionalTool,
-  PlanarFreehandROITool,
-  PlanarFreehandContourSegmentationTool,
-  SplineROITool,
-  LivewireContourTool,
-  OrientationMarkerTool,
-  WindowLevelRegionTool,
-  SegmentSelectTool,
-  RegionSegmentPlusTool,
+  CircleScissorsTool,
+  RectangleScissorsTool,
+  SphereScissorsTool,
 } from '@cornerstonejs/tools';
-import { LabelmapSlicePropagationTool, MarkerLabelmapTool } from '@cornerstonejs/ai';
-import * as polySeg from '@cornerstonejs/polymorphic-segmentation';
 
 import CalibrationLineTool from './tools/CalibrationLineTool';
 import ImageOverlayViewerTool from './tools/ImageOverlayViewerTool';
@@ -49,30 +36,18 @@ import ImageOverlayViewerTool from './tools/ImageOverlayViewerTool';
 export default function initCornerstoneTools(configuration = {}) {
   CrosshairsTool.isAnnotation = false;
   ReferenceLinesTool.isAnnotation = false;
-  AdvancedMagnifyTool.isAnnotation = false;
-  PlanarFreehandContourSegmentationTool.isAnnotation = false;
 
-  init({
-    addons: {
-      polySeg,
-    },
-    computeWorker: {
-      autoTerminateOnIdle: {
-        enabled: false,
-      },
-    },
-  });
+  init(configuration);
   addTool(PanTool);
-  addTool(SegmentBidirectionalTool);
   addTool(WindowLevelTool);
+  addTool(StackScrollMouseWheelTool);
   addTool(StackScrollTool);
-  addTool(VolumeRotateTool);
   addTool(ZoomTool);
   addTool(ProbeTool);
+  addTool(VolumeRotateMouseWheelTool);
   addTool(MIPJumpToClickTool);
   addTool(LengthTool);
   addTool(RectangleROITool);
-  addTool(RectangleROIThresholdTool);
   addTool(EllipticalROITool);
   addTool(CircleROITool);
   addTool(BidirectionalTool);
@@ -80,29 +55,18 @@ export default function initCornerstoneTools(configuration = {}) {
   addTool(DragProbeTool);
   addTool(AngleTool);
   addTool(CobbAngleTool);
+  addTool(PlanarFreehandROITool);
   addTool(MagnifyTool);
   addTool(CrosshairsTool);
-  addTool(RectangleScissorsTool);
-  addTool(SphereScissorsTool);
-  addTool(CircleScissorsTool);
-  addTool(BrushTool);
-  addTool(PaintFillTool);
+  addTool(SegmentationDisplayTool);
   addTool(ReferenceLinesTool);
   addTool(CalibrationLineTool);
   addTool(TrackballRotateTool);
+  addTool(CircleScissorsTool);
+  addTool(RectangleScissorsTool);
+  addTool(SphereScissorsTool);
   addTool(ImageOverlayViewerTool);
-  addTool(AdvancedMagnifyTool);
-  addTool(UltrasoundDirectionalTool);
-  addTool(PlanarFreehandROITool);
-  addTool(SplineROITool);
-  addTool(LivewireContourTool);
-  addTool(OrientationMarkerTool);
-  addTool(WindowLevelRegionTool);
-  addTool(PlanarFreehandContourSegmentationTool);
-  addTool(SegmentSelectTool);
-  addTool(LabelmapSlicePropagationTool);
-  addTool(MarkerLabelmapTool);
-  addTool(RegionSegmentPlusTool);
+
   // Modify annotation tools to use dashed lines on SR
   const annotationStyle = {
     textBoxFontSize: '15px',
@@ -123,23 +87,23 @@ const toolNames = {
   ArrowAnnotate: ArrowAnnotateTool.toolName,
   WindowLevel: WindowLevelTool.toolName,
   StackScroll: StackScrollTool.toolName,
+  StackScrollMouseWheel: StackScrollMouseWheelTool.toolName,
   Zoom: ZoomTool.toolName,
-  VolumeRotate: VolumeRotateTool.toolName,
+  VolumeRotateMouseWheel: VolumeRotateMouseWheelTool.toolName,
   MipJumpToClick: MIPJumpToClickTool.toolName,
   Length: LengthTool.toolName,
   DragProbe: DragProbeTool.toolName,
   Probe: ProbeTool.toolName,
   RectangleROI: RectangleROITool.toolName,
-  RectangleROIThreshold: RectangleROIThresholdTool.toolName,
   EllipticalROI: EllipticalROITool.toolName,
   CircleROI: CircleROITool.toolName,
   Bidirectional: BidirectionalTool.toolName,
   Angle: AngleTool.toolName,
   CobbAngle: CobbAngleTool.toolName,
+  PlanarFreehandROI: PlanarFreehandROITool.toolName,
   Magnify: MagnifyTool.toolName,
   Crosshairs: CrosshairsTool.toolName,
-  Brush: BrushTool.toolName,
-  PaintFill: PaintFillTool.toolName,
+  SegmentationDisplay: SegmentationDisplayTool.toolName,
   ReferenceLines: ReferenceLinesTool.toolName,
   CalibrationLine: CalibrationLineTool.toolName,
   TrackballRotateTool: TrackballRotateTool.toolName,
@@ -147,19 +111,6 @@ const toolNames = {
   RectangleScissors: RectangleScissorsTool.toolName,
   SphereScissors: SphereScissorsTool.toolName,
   ImageOverlayViewer: ImageOverlayViewerTool.toolName,
-  AdvancedMagnify: AdvancedMagnifyTool.toolName,
-  UltrasoundDirectional: UltrasoundDirectionalTool.toolName,
-  SplineROI: SplineROITool.toolName,
-  LivewireContour: LivewireContourTool.toolName,
-  PlanarFreehandROI: PlanarFreehandROITool.toolName,
-  OrientationMarker: OrientationMarkerTool.toolName,
-  WindowLevelRegion: WindowLevelRegionTool.toolName,
-  PlanarFreehandContourSegmentation: PlanarFreehandContourSegmentationTool.toolName,
-  SegmentBidirectional: SegmentBidirectionalTool.toolName,
-  SegmentSelect: SegmentSelectTool.toolName,
-  LabelmapSlicePropagation: LabelmapSlicePropagationTool.toolName,
-  MarkerLabelmap: MarkerLabelmapTool.toolName,
-  RegionSegmentPlus: RegionSegmentPlusTool.toolName,
 };
 
 export { toolNames };

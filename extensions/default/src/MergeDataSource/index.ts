@@ -1,6 +1,5 @@
 import { DicomMetadataStore, IWebApiDataSource } from '@ohif/core';
-import get from 'lodash.get';
-import uniqBy from 'lodash.uniqby';
+import { get, uniqBy } from 'lodash';
 import {
   MergeConfig,
   CallForAllDataSourcesAsyncOptions,
@@ -34,7 +33,6 @@ export const mergeMap: MergeMap = {
  * @param {unknown[]} options.args - The arguments to be passed to the function.
  * @param {ExtensionManager} options.extensionManager - The extension manager.
  * @param {string[]} options.dataSourceNames - The names of the data sources to be called.
- * @param {string} options.defaultDataSourceName - The name of the default data source.
  * @returns {Promise<unknown[]>} - A promise that resolves to the merged data from all data sources.
  */
 export const callForAllDataSourcesAsync = async ({
@@ -43,20 +41,12 @@ export const callForAllDataSourcesAsync = async ({
   args,
   extensionManager,
   dataSourceNames,
-  defaultDataSourceName,
 }: CallForAllDataSourcesAsyncOptions) => {
   const { mergeKey, tagFunc } = mergeMap[path] || { tagFunc: x => x };
 
-  /** Sort by default data source */
-  const defs = Object.values(extensionManager.dataSourceDefs);
-  const defaultDataSourceDef = defs.find(def => def.sourceName === defaultDataSourceName);
-  const dataSourceDefs = defs.filter(def => def.sourceName !== defaultDataSourceName);
-  if (defaultDataSourceDef) {
-    dataSourceDefs.unshift(defaultDataSourceDef);
-  }
-
+  const dataSourceDefs = Object.values(extensionManager.dataSourceDefs);
   const promises = [];
-  const sourceNames = [];
+  const mergedData = [];
 
   for (const dataSourceDef of dataSourceDefs) {
     const { configuration, sourceName } = dataSourceDef;
@@ -64,13 +54,11 @@ export const callForAllDataSourcesAsync = async ({
       const [dataSource] = extensionManager.getDataSources(sourceName);
       const func = get(dataSource, path);
       const promise = func.apply(dataSource, args);
-      promises.push(promise);
-      sourceNames.push(sourceName);
+      promises.push(promise.then(data => mergedData.push(tagFunc(data, sourceName))));
     }
   }
 
-  const data = await Promise.allSettled(promises);
-  const mergedData = data.map((data, i) => tagFunc(data.value, sourceNames[i]));
+  await Promise.allSettled(promises);
 
   let results = [];
   if (mergeKey) {
@@ -89,7 +77,6 @@ export const callForAllDataSourcesAsync = async ({
  * @param options.args - The arguments to be passed to the function.
  * @param options.extensionManager - The extension manager instance.
  * @param options.dataSourceNames - The names of the data sources to be called.
- * @param options.defaultDataSourceName - The name of the default data source.
  * @returns The merged data from all the matching data sources.
  */
 export const callForAllDataSources = ({
@@ -97,16 +84,8 @@ export const callForAllDataSources = ({
   args,
   extensionManager,
   dataSourceNames,
-  defaultDataSourceName,
 }: CallForAllDataSourcesOptions) => {
-  /** Sort by default data source */
-  const defs = Object.values(extensionManager.dataSourceDefs);
-  const defaultDataSourceDef = defs.find(def => def.sourceName === defaultDataSourceName);
-  const dataSourceDefs = defs.filter(def => def.sourceName !== defaultDataSourceName);
-  if (defaultDataSourceDef) {
-    dataSourceDefs.unshift(defaultDataSourceDef);
-  }
-
+  const dataSourceDefs = Object.values(extensionManager.dataSourceDefs);
   const mergedData = [];
   for (const dataSourceDef of dataSourceDefs) {
     const { configuration, sourceName } = dataSourceDef;
@@ -117,7 +96,6 @@ export const callForAllDataSources = ({
       mergedData.push(data);
     }
   }
-
   return mergedData.flat();
 };
 
@@ -145,7 +123,7 @@ export const callForDefaultDataSource = ({
  * Calls the data source specified by the RetrieveAETitle of the given display set.
  * @typedef {Object} CallByRetrieveAETitleOptions
  * @property {string} path - The path of the method to call on the data source.
- * @property {any[]} args - The arguments to pass to the method.
+ * @property {unknown[]} args - The arguments to pass to the method.
  * @property {string} defaultDataSourceName - The name of the default data source.
  * @property {ExtensionManager} extensionManager - The extension manager.
  */
@@ -168,7 +146,7 @@ export const callByRetrieveAETitle = ({
 
 function createMergeDataSourceApi(
   mergeConfig: MergeConfig,
-  servicesManager: AppTypes.ServicesManager,
+  servicesManager: unknown,
   extensionManager
 ) {
   const { seriesMerge } = mergeConfig;
@@ -176,13 +154,7 @@ function createMergeDataSourceApi(
 
   const implementation = {
     initialize: (...args: unknown[]) =>
-      callForAllDataSources({
-        path: 'initialize',
-        args,
-        extensionManager,
-        dataSourceNames,
-        defaultDataSourceName,
-      }),
+      callForAllDataSources({ path: 'initialize', args, extensionManager, dataSourceNames }),
     query: {
       studies: {
         search: (...args: unknown[]) =>
@@ -192,7 +164,6 @@ function createMergeDataSourceApi(
             args,
             extensionManager,
             dataSourceNames,
-            defaultDataSourceName,
           }),
       },
       series: {
@@ -203,7 +174,6 @@ function createMergeDataSourceApi(
             args,
             extensionManager,
             dataSourceNames,
-            defaultDataSourceName,
           }),
       },
       instances: {
@@ -214,7 +184,6 @@ function createMergeDataSourceApi(
             args,
             extensionManager,
             dataSourceNames,
-            defaultDataSourceName,
           }),
       },
     },
@@ -226,7 +195,6 @@ function createMergeDataSourceApi(
           args,
           extensionManager,
           dataSourceNames,
-          defaultDataSourceName,
         }),
       directURL: (...args: unknown[]) =>
         callForDefaultDataSource({
@@ -243,7 +211,6 @@ function createMergeDataSourceApi(
             args,
             extensionManager,
             dataSourceNames,
-            defaultDataSourceName,
           }),
       },
     },
@@ -262,7 +229,6 @@ function createMergeDataSourceApi(
         args,
         extensionManager,
         dataSourceNames,
-        defaultDataSourceName,
       }),
     getImageIdsForDisplaySet: (...args: unknown[]) =>
       callByRetrieveAETitle({
@@ -284,7 +250,6 @@ function createMergeDataSourceApi(
         args,
         extensionManager,
         dataSourceNames,
-        defaultDataSourceName,
       }),
   };
 

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { callInputDialog } from '@ohif/extension-default';
-import { ExtensionManager, CommandsManager, DicomMetadataStore } from '@ohif/core';
-import { DataRow } from '@ohif/ui-next';
+import { ServicesManager, ExtensionManager, CommandsManager, DicomMetadataStore } from '@ohif/core';
+import { MeasurementTable, Icon, ButtonGroup, Button } from '@ohif/ui';
 import { withTranslation, WithTranslation } from 'react-i18next';
 import { EVENTS as MicroscopyEvents } from '../../services/MicroscopyService';
 import dcmjs from 'dcmjs';
+import styles from '../../utils/styles';
+import callInputDialog from '../../utils/callInputDialog';
 import constructSR from '../../utils/constructSR';
 import { saveByteArray } from '../../utils/saveByteArray';
 
@@ -53,7 +54,7 @@ interface IMicroscopyPanelProps extends WithTranslation {
   onRejectComplete?: PropTypes.func; // callback when rejected annotations
 
   //
-  servicesManager: AppTypes.ServicesManager;
+  servicesManager: ServicesManager;
   extensionManager: ExtensionManager;
   commandsManager: CommandsManager;
 }
@@ -139,8 +140,12 @@ function MicroscopyPanel(props: IMicroscopyPanelProps) {
       uiDialogService,
       title: 'Enter description of the Series',
       defaultValue: '',
-      onSave: (value: string) => {
-        saveFunction(value);
+      callback: (value: string, action: string) => {
+        switch (action) {
+          case 'save': {
+            saveFunction(value);
+          }
+        }
       },
     });
   };
@@ -281,11 +286,6 @@ function MicroscopyPanel(props: IMicroscopyPanelProps) {
     props.commandsManager.runCommand('setLabel', { uid }, 'MICROSCOPY');
   };
 
-  const onMeasurementDeleteHandler = ({ uid, isActive }: { uid: string; isActive: boolean }) => {
-    const roiAnnotation = microscopyService.getAnnotation(uid);
-    microscopyService.removeAnnotation(roiAnnotation);
-  };
-
   // Convert ROI annotations managed by microscopyService into our
   // own format for display
   const data = roiAnnotations.map((roiAnnotation, index) => {
@@ -322,40 +322,21 @@ function MicroscopyPanel(props: IMicroscopyPanelProps) {
     };
   });
 
+  const disabled = data.length === 0;
+
   return (
     <>
       <div
         className="ohif-scrollbar overflow-y-auto overflow-x-hidden"
         data-cy={'measurements-panel'}
       >
-        <div className="flex flex-col">
-          {data.map(item => (
-            <DataRow
-              key={item.uid}
-              number={item.index + 1}
-              title={item.label}
-              isSelected={item.isActive}
-              onSelect={() => onMeasurementItemClickHandler({ uid: item.uid })}
-              details={{
-                primary: item.displayText,
-                secondary: [],
-              }}
-              isVisible={true}
-              onToggleVisibility={() => {}}
-              isLocked={false}
-              onToggleLocked={() => {}}
-              onRename={() =>
-                onMeasurementItemEditHandler({ uid: item.uid, isActive: item.isActive })
-              }
-              onDelete={() =>
-                onMeasurementDeleteHandler({ uid: item.uid, isActive: item.isActive })
-              }
-              onColor={() => {}}
-              disableEditing={false}
-              description={item.displayText.join(', ')}
-            />
-          ))}
-        </div>
+        <MeasurementTable
+          title="Measurements"
+          servicesManager={props.servicesManager}
+          data={data}
+          onClick={onMeasurementItemClickHandler}
+          onEdit={onMeasurementItemEditHandler}
+        />
       </div>
     </>
   );

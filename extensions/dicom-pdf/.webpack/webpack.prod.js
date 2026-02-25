@@ -3,8 +3,6 @@ const { merge } = require('webpack-merge');
 const path = require('path');
 const webpackCommon = require('./../../../.webpack/webpack.base.js');
 const pkg = require('./../package.json');
-const MiniCssExtractPlugin = require('mini-css-extract-plugin');
-
 const BundleAnalyzerPlugin = require('webpack-bundle-analyzer').BundleAnalyzerPlugin;
 
 const ROOT_DIR = path.join(__dirname, './..');
@@ -13,8 +11,6 @@ const DIST_DIR = path.join(__dirname, '../dist');
 const ENTRY = {
   app: `${SRC_DIR}/index.tsx`,
 };
-
-const outputName = `ohif-${pkg.name.split('/').pop()}`;
 
 module.exports = (env, argv) => {
   const commonConfig = webpackCommon(env, argv, { SRC_DIR, ENTRY, DIST_DIR });
@@ -45,10 +41,6 @@ module.exports = (env, argv) => {
     plugins: [
       new webpack.optimize.LimitChunkCountPlugin({
         maxChunks: 1,
-      }),
-      new MiniCssExtractPlugin({
-        filename: `./dist/${outputName}.css`,
-        chunkFilename: `./dist/${outputName}.css`,
       }),
       // new BundleAnalyzerPlugin(),
     ],

@@ -2,7 +2,6 @@ import React, { useRef } from 'react';
 import PropTypes from 'prop-types';
 import classnames from 'classnames';
 import * as ButtonEnums from './ButtonEnums';
-import Tooltip from '../Tooltip/Tooltip';
 
 const sizeClasses = {
   [ButtonEnums.size.small]: 'h-[26px] text-[13px]',
@@ -58,7 +57,7 @@ const defaults = {
 };
 
 const Button = ({
-  children = '',
+  children,
   size = defaults.size,
   disabled = defaults.disabled,
   type = defaults.type,
@@ -66,17 +65,12 @@ const Button = ({
   endIcon: endIconProp,
   name,
   className,
-  onClick = () => {},
-  dataCY,
-  startIconTooltip = null,
-  endIconTooltip = null,
+  onClick,
 }) => {
-  dataCY = dataCY || `${name}-btn`;
-
   const startIcon = startIconProp && (
     <>
       {React.cloneElement(startIconProp, {
-        className: classnames('w-4 h-4 fill-current', startIconProp?.props?.className),
+        className: classnames('w-4 h-4 fill-current'),
       })}
     </>
   );
@@ -84,7 +78,7 @@ const Button = ({
   const endIcon = endIconProp && (
     <>
       {React.cloneElement(endIconProp, {
-        className: classnames('w-4 h-4 fill-current', endIconProp?.props?.className),
+        className: classnames('w-4 h-4 fill-current'),
       })}
     </>
   );
@@ -112,13 +106,21 @@ const Button = ({
       disabled={disabled}
       ref={buttonElement}
       onClick={handleOnClick}
-      data-cy={dataCY}
+      data-cy={`${name}-btn`}
     >
-      {startIconTooltip ? <Tooltip content={startIconTooltip}>{startIcon}</Tooltip> : startIcon}
+      {startIcon}
       {children}
-      {endIconTooltip ? <Tooltip content={endIconTooltip}>{endIcon}</Tooltip> : endIcon}
+      {endIcon}
     </button>
   );
+};
+
+Button.defaultProps = {
+  disabled: false,
+  children: '',
+  onClick: () => {},
+  type: defaults.type,
+  size: defaults.size,
 };
 
 Button.propTypes = {
@@ -139,12 +141,6 @@ Button.propTypes = {
   endIcon: PropTypes.node,
   /** Additional TailwindCSS classnames */
   className: PropTypes.string,
-  /** Tooltip for the start icon */
-  startIconTooltip: PropTypes.node,
-  /** Tooltip for the end icon */
-  endIconTooltip: PropTypes.node,
-  /** Data attribute for testing */
-  dataCY: PropTypes.string,
 };
 
 export default Button;

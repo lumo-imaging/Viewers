@@ -3,18 +3,19 @@ import PropTypes from 'prop-types';
 import classnames from 'classnames';
 
 import IconButton from '../IconButton';
-import { Icons } from '@ohif/ui-next';
+import Icon from '../Icon';
+
 import './ExpandableToolbarButton.css';
 
 const ExpandableToolbarButton = ({
-  type = 'primary',
-  id = '',
-  isActive = false,
-  onClick = () => {},
-  icon = 'clipboard',
+  type,
+  id,
+  isActive,
+  onClick,
+  icon,
   className,
-  content: Content = null,
-  contentProps = {},
+  content: Content,
+  contentProps,
 }) => {
   const classes = {
     type: {
@@ -54,7 +55,7 @@ const ExpandableToolbarButton = ({
         onClick={onClickHandler}
         key={id}
       >
-        <Icons.ByName name={icon} />
+        <Icon name={icon} />
       </IconButton>
       <div className="absolute z-10 pt-4">
         <div className={classnames('ExpandableToolbarButton__content w-48', className)}>
@@ -69,6 +70,15 @@ const ExpandableToolbarButton = ({
 };
 
 const noop = () => {};
+
+ExpandableToolbarButton.defaultProps = {
+  id: '',
+  icon: 'clipboard',
+  isActive: false,
+  type: 'primary',
+  content: null,
+  onClick: noop,
+};
 
 ExpandableToolbarButton.propTypes = {
   /* Influences background/hover styling */

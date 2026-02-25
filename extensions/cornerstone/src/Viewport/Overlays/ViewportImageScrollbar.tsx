@@ -1,7 +1,9 @@
 import React, { useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { Enums, VolumeViewport3D, utilities as csUtils } from '@cornerstonejs/core';
-import { ImageScrollbar } from '@ohif/ui-next';
+import { Enums, Types, utilities } from '@cornerstonejs/core';
+import { utilities as csToolsUtils } from '@cornerstonejs/tools';
+import { ImageScrollbar } from '@ohif/ui';
+import { ServicesManger } from '@ohif/core';
 
 function CornerstoneImageScrollbar({
   viewportData,
@@ -11,10 +13,8 @@ function CornerstoneImageScrollbar({
   setImageSliceData,
   scrollbarHeight,
   servicesManager,
-}: withAppTypes<{
-  element: HTMLElement;
-}>) {
-  const { cineService, cornerstoneViewportService } = servicesManager.services;
+}) {
+  const { cineService, cornerstoneViewportService } = (servicesManager as ServicesManger).services;
 
   const onImageScrollbarChange = (imageIndex, viewportId) => {
     const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
@@ -23,11 +23,11 @@ function CornerstoneImageScrollbar({
 
     if (isCineEnabled) {
       // on image scrollbar change, stop the CINE if it is playing
-      cineService.stopClip(element, { viewportId });
+      cineService.stopClip(element);
       cineService.setCine({ id: viewportId, isPlaying: false });
     }
 
-    csUtils.jumpToSlice(viewport.element, {
+    csToolsUtils.jumpToSlice(viewport.element, {
       imageIndex,
       debounceLoading: true,
     });
@@ -40,51 +40,71 @@ function CornerstoneImageScrollbar({
 
     const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
 
-    if (!viewport || viewport instanceof VolumeViewport3D) {
+    if (!viewport) {
       return;
     }
 
-    try {
+    if (viewportData.viewportType === Enums.ViewportType.STACK) {
       const imageIndex = viewport.getCurrentImageIdIndex();
-      const numberOfSlices = viewport.getNumberOfSlices();
 
       setImageSliceData({
         imageIndex: imageIndex,
-        numberOfSlices,
+        numberOfSlices: viewportData.data.imageIds.length,
       });
-    } catch (error) {
-      console.warn(error);
+
+      return;
+    }
+
+    if (viewportData.viewportType === Enums.ViewportType.ORTHOGRAPHIC) {
+      const sliceData = utilities.getImageSliceDataForVolumeViewport(
+        viewport as Types.IVolumeViewport
+      );
+
+      if (!sliceData) {
+        return;
+      }
+
+      const { imageIndex, numberOfSlices } = sliceData;
+      setImageSliceData({ imageIndex, numberOfSlices });
     }
   }, [viewportId, viewportData]);
 
   useEffect(() => {
-    if (!viewportData) {
+    if (viewportData?.viewportType !== Enums.ViewportType.STACK) {
       return;
     }
-    const { viewportType } = viewportData;
-    const eventId =
-      (viewportType === Enums.ViewportType.STACK && Enums.Events.STACK_VIEWPORT_SCROLL) ||
-      (viewportType === Enums.ViewportType.ORTHOGRAPHIC && Enums.Events.VOLUME_NEW_IMAGE) ||
-      Enums.Events.IMAGE_RENDERED;
 
-    const updateIndex = event => {
-      const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
-      if (!viewport || viewport instanceof VolumeViewport3D) {
-        return;
-      }
-      const { imageIndex, newImageIdIndex = imageIndex } = event.detail;
-      const numberOfSlices = viewport.getNumberOfSlices();
+    const updateStackIndex = event => {
+      const { newImageIdIndex } = event.detail;
       // find the index of imageId in the imageIds
       setImageSliceData({
         imageIndex: newImageIdIndex,
-        numberOfSlices,
+        numberOfSlices: viewportData.data.imageIds.length,
       });
     };
 
-    element.addEventListener(eventId, updateIndex);
+    element.addEventListener(Enums.Events.STACK_VIEWPORT_SCROLL, updateStackIndex);
 
     return () => {
-      element.removeEventListener(eventId, updateIndex);
+      element.removeEventListener(Enums.Events.STACK_VIEWPORT_SCROLL, updateStackIndex);
+    };
+  }, [viewportData, element]);
+
+  useEffect(() => {
+    if (viewportData?.viewportType !== Enums.ViewportType.ORTHOGRAPHIC) {
+      return;
+    }
+
+    const updateVolumeIndex = event => {
+      const { imageIndex, numberOfSlices } = event.detail;
+      // find the index of imageId in the imageIds
+      setImageSliceData({ imageIndex, numberOfSlices });
+    };
+
+    element.addEventListener(Enums.Events.VOLUME_NEW_IMAGE, updateVolumeIndex);
+
+    return () => {
+      element.removeEventListener(Enums.Events.VOLUME_NEW_IMAGE, updateVolumeIndex);
     };
   }, [viewportData, element]);
 
@@ -93,7 +113,7 @@ function CornerstoneImageScrollbar({
       onChange={evt => onImageScrollbarChange(evt, viewportId)}
       max={imageSliceData.numberOfSlices ? imageSliceData.numberOfSlices - 1 : 0}
       height={scrollbarHeight}
-      value={imageSliceData.imageIndex || 0}
+      value={imageSliceData.imageIndex}
     />
   );
 }

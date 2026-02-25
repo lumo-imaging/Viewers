@@ -9,35 +9,39 @@ import SegmentationGroupSegment from './SegmentationGroupSegment';
 import { useTranslation } from 'react-i18next';
 
 const SegmentationGroupTable = ({
-  segmentations = [],
+  segmentations,
+  // segmentation initial config
   segmentationConfig,
-  disableEditing = false,
-  showAddSegmentation = true,
-  showAddSegment = true,
-  showDeleteSegment = true,
-  onSegmentationAdd = () => {},
-  onSegmentationEdit = () => {},
-  onSegmentationClick = () => {},
-  onSegmentationDelete = () => {},
-  onSegmentationDownload = () => {},
-  onSegmentationDownloadRTSS = () => {},
-  storeSegmentation = () => {},
-  onSegmentClick = () => {},
-  onSegmentAdd = () => {},
-  onSegmentDelete = () => {},
-  onSegmentEdit = () => {},
-  onToggleSegmentationVisibility = () => {},
-  onToggleSegmentVisibility = () => {},
-  onToggleSegmentLock = () => {},
-  onSegmentColorClick = () => {},
-  setFillAlpha = () => {},
-  setFillAlphaInactive = () => {},
-  setOutlineWidthActive = () => {},
-  setOutlineOpacityActive = () => {},
-  setRenderFill = () => {},
-  setRenderInactiveSegmentations = () => {},
-  setRenderOutline = () => {},
-  addSegmentationClassName,
+  // UI show/hide
+  disableEditing,
+  showAddSegmentation,
+  showAddSegment,
+  showDeleteSegment,
+  // segmentation/segment handlers
+  onSegmentationAdd,
+  onSegmentationEdit,
+  onSegmentationClick,
+  onSegmentationDelete,
+  onSegmentationDownload,
+  onSegmentationDownloadRTSS,
+  storeSegmentation,
+  // segment handlers
+  onSegmentClick,
+  onSegmentAdd,
+  onSegmentDelete,
+  onSegmentEdit,
+  onToggleSegmentationVisibility,
+  onToggleSegmentVisibility,
+  onToggleSegmentLock,
+  onSegmentColorClick,
+  // segmentation config handlers
+  setFillAlpha,
+  setFillAlphaInactive,
+  setOutlineWidthActive,
+  setOutlineOpacityActive,
+  setRenderFill,
+  setRenderInactiveSegmentations,
+  setRenderOutline,
 }) => {
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [activeSegmentationId, setActiveSegmentationId] = useState(null);
@@ -96,12 +100,9 @@ const SegmentationGroupTable = ({
         )}
         <div className="bg-primary-dark">
           {segmentations?.length === 0 ? (
-            <div className="select-none bg-black py-[3px]">
+            <div className="select-none rounded-[4px]">
               {showAddSegmentation && !disableEditing && (
-                <NoSegmentationRow
-                  onSegmentationAdd={onSegmentationAdd}
-                  addSegmentationClassName={addSegmentationClassName}
-                />
+                <NoSegmentationRow onSegmentationAdd={onSegmentationAdd} />
               )}
             </div>
           ) : (
@@ -117,7 +118,6 @@ const SegmentationGroupTable = ({
                 onSegmentationDownloadRTSS={onSegmentationDownloadRTSS}
                 storeSegmentation={storeSegmentation}
                 onSegmentationAdd={onSegmentationAdd}
-                addSegmentationClassName={addSegmentationClassName}
                 onToggleSegmentationVisibility={onToggleSegmentationVisibility}
               />
               {!disableEditing && showAddSegment && (
@@ -127,7 +127,7 @@ const SegmentationGroupTable = ({
           )}
         </div>
         {activeSegmentation && (
-          <div className="ohif-scrollbar flex h-fit min-h-0 flex-1 flex-col overflow-auto bg-black">
+          <div className="ohif-scrollbar mt-1.5 flex min-h-0 flex-col overflow-y-hidden">
             {activeSegmentation?.segments?.map(segment => {
               if (!segment) {
                 return null;
@@ -211,4 +211,33 @@ SegmentationGroupTable.propTypes = {
   setRenderOutline: PropTypes.func.isRequired,
 };
 
+SegmentationGroupTable.defaultProps = {
+  segmentations: [],
+  disableEditing: false,
+  showAddSegmentation: true,
+  showAddSegment: true,
+  showDeleteSegment: true,
+  onSegmentationAdd: () => {},
+  onSegmentationEdit: () => {},
+  onSegmentationClick: () => {},
+  onSegmentationDelete: () => {},
+  onSegmentationDownload: () => {},
+  onSemgnetationDownloadRTSS: () => {},
+  storeSegmentation: () => {},
+  onSegmentClick: () => {},
+  onSegmentAdd: () => {},
+  onSegmentDelete: () => {},
+  onSegmentEdit: () => {},
+  onToggleSegmentationVisibility: () => {},
+  onToggleSegmentVisibility: () => {},
+  onToggleSegmentLock: () => {},
+  onSegmentColorClick: () => {},
+  setFillAlpha: () => {},
+  setFillAlphaInactive: () => {},
+  setOutlineWidthActive: () => {},
+  setOutlineOpacityActive: () => {},
+  setRenderFill: () => {},
+  setRenderInactiveSegmentations: () => {},
+  setRenderOutline: () => {},
+};
 export default SegmentationGroupTable;

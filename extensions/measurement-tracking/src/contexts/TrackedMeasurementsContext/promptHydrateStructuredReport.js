@@ -1,5 +1,5 @@
 import { hydrateStructuredReport } from '@ohif/extension-cornerstone-dicom-sr';
-import { measurementTrackingMode } from './promptBeginTracking';
+import { ButtonEnums } from '@ohif/ui';
 
 const RESPONSE = {
   NO_NEVER: -1,
@@ -11,21 +11,13 @@ const RESPONSE = {
   HYDRATE_REPORT: 5,
 };
 
-function promptHydrateStructuredReport(
-  { servicesManager, extensionManager, commandsManager, appConfig },
-  ctx,
-  evt
-) {
-  const { uiViewportDialogService, displaySetService, customizationService } =
-    servicesManager.services;
+function promptHydrateStructuredReport({ servicesManager, extensionManager, appConfig }, ctx, evt) {
+  const { uiViewportDialogService, displaySetService } = servicesManager.services;
   const { viewportId, displaySetInstanceUID } = evt;
   const srDisplaySet = displaySetService.getDisplaySetByUID(displaySetInstanceUID);
-  return new Promise(async function (resolve, reject) {
-    const standardMode = appConfig?.measurementTrackingMode === measurementTrackingMode.STANDARD;
 
-    const promptResult = standardMode
-      ? await _askTrackMeasurements(uiViewportDialogService, customizationService, viewportId)
-      : RESPONSE.HYDRATE_REPORT;
+  return new Promise(async function (resolve, reject) {
+    const promptResult = await _askTrackMeasurements(uiViewportDialogService, viewportId);
 
     // Need to do action here... So we can set state...
     let StudyInstanceUID, SeriesInstanceUIDs;
@@ -33,7 +25,7 @@ function promptHydrateStructuredReport(
     if (promptResult === RESPONSE.HYDRATE_REPORT) {
       console.warn('!! HYDRATING STRUCTURED REPORT');
       const hydrationResult = hydrateStructuredReport(
-        { servicesManager, extensionManager, commandsManager, appConfig },
+        { servicesManager, extensionManager, appConfig },
         displaySetInstanceUID
       );
 
@@ -52,19 +44,17 @@ function promptHydrateStructuredReport(
   });
 }
 
-function _askTrackMeasurements(uiViewportDialogService, customizationService, viewportId) {
+function _askTrackMeasurements(uiViewportDialogService, viewportId) {
   return new Promise(function (resolve, reject) {
-    const message = customizationService.getCustomization('viewportNotification.hydrateSRMessage');
+    const message = 'Do you want to continue tracking measurements for this study?';
     const actions = [
       {
-        id: 'no-hydrate',
-        type: 'secondary',
+        type: ButtonEnums.type.secondary,
         text: 'No',
         value: RESPONSE.CANCEL,
       },
       {
-        id: 'yes-hydrate',
-        type: 'primary',
+        type: ButtonEnums.type.primary,
         text: 'Yes',
         value: RESPONSE.HYDRATE_REPORT,
       },
@@ -83,12 +73,6 @@ function _askTrackMeasurements(uiViewportDialogService, customizationService, vi
       onOutsideClick: () => {
         uiViewportDialogService.hide();
         resolve(RESPONSE.CANCEL);
-      },
-      onKeyPress: event => {
-        if (event.key === 'Enter') {
-          const action = actions.find(action => action.value === RESPONSE.HYDRATE_REPORT);
-          onSubmit(action.value);
-        }
       },
     });
   });

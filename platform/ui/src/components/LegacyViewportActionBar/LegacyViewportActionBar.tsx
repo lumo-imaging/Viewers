@@ -11,11 +11,11 @@ import LegacyCinePlayer from '../LegacyCinePlayer';
 
 const LegacyViewportActionBar = ({
   studyData,
-  showNavArrows = true,
-  showStatus = true,
-  showCine = false,
-  cineProps = {},
-  showPatientInfo: patientInfoVisibility = false,
+  showNavArrows,
+  showStatus,
+  showCine,
+  cineProps,
+  showPatientInfo: patientInfoVisibility,
   onArrowsClick,
   onDoubleClick,
   getStatusComponent,
@@ -166,8 +166,14 @@ LegacyViewportActionBar.propTypes = {
     }),
   }).isRequired,
   getStatusComponent: PropTypes.func.isRequired,
-  onDoubleClick: PropTypes.func.isRequired,
-  showStatus: PropTypes.bool,
+};
+
+LegacyViewportActionBar.defaultProps = {
+  cineProps: {},
+  showCine: false,
+  showStatus: true,
+  showNavArrows: true,
+  showPatientInfo: false,
 };
 
 export default LegacyViewportActionBar;

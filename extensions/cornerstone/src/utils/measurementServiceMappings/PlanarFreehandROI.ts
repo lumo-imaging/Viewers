@@ -1,223 +1,139 @@
 import SUPPORTED_TOOLS from './constants/supportedTools';
 import getSOPInstanceAttributes from './utils/getSOPInstanceAttributes';
-import { utils } from '@ohif/core';
-import { getIsLocked } from './utils/getIsLocked';
-import { getIsVisible } from './utils/getIsVisible';
-import { getDisplayUnit } from './utils';
-import { getStatisticDisplayString } from './utils/getValueDisplayString';
-/**
- * Represents a mapping utility for Planar Freehand ROI measurements.
- */
+
 const PlanarFreehandROI = {
   toAnnotation: measurement => {},
 
   /**
    * Maps cornerstone annotation event data to measurement service format.
    *
-   * @param {Object} csToolsEventDetail Cornerstone event data
-   * @param {DisplaySetService} displaySetService Service for managing display sets
-   * @param {CornerstoneViewportService} CornerstoneViewportService Service for managing viewports
-   * @param {Function} getValueTypeFromToolType Function to get value type from tool type
-   * @param {CustomizationService} customizationService Service for customization
-   * @returns {Measurement | null} Measurement instance or null if invalid
+   * @param {Object} cornerstone Cornerstone event data
+   * @return {Measurement} Measurement instance
    */
   toMeasurement: (
     csToolsEventDetail,
-    displaySetService,
+    DisplaySetService,
     CornerstoneViewportService,
-    getValueTypeFromToolType,
-    customizationService
+    getValueTypeFromToolType
   ) => {
-    const { annotation } = csToolsEventDetail;
+    const { annotation, viewportId } = csToolsEventDetail;
     const { metadata, data, annotationUID } = annotation;
 
-    const isLocked = getIsLocked(annotationUID);
-    const isVisible = getIsVisible(annotationUID);
     if (!metadata || !data) {
-      console.debug('PlanarFreehandROI tool: Missing metadata or data');
+      console.warn('PlanarFreehandROI tool: Missing metadata or data');
       return null;
     }
 
     const { toolName, referencedImageId, FrameOfReferenceUID } = metadata;
     const validToolType = SUPPORTED_TOOLS.includes(toolName);
+
     if (!validToolType) {
-      throw new Error(`Tool ${toolName} not supported`);
+      throw new Error('Tool not supported');
     }
 
-    const { SOPInstanceUID, SeriesInstanceUID, frameNumber, StudyInstanceUID } =
-      getSOPInstanceAttributes(referencedImageId, displaySetService, annotation);
+    const { SOPInstanceUID, SeriesInstanceUID, StudyInstanceUID } = getSOPInstanceAttributes(
+      referencedImageId,
+      CornerstoneViewportService,
+      viewportId
+    );
 
     let displaySet;
+
     if (SOPInstanceUID) {
-      displaySet = displaySetService.getDisplaySetForSOPInstanceUID(
+      displaySet = DisplaySetService.getDisplaySetForSOPInstanceUID(
         SOPInstanceUID,
         SeriesInstanceUID
       );
     } else {
-      displaySet = displaySetService.getDisplaySetsForSeries(SeriesInstanceUID)[0];
+      displaySet = DisplaySetService.getDisplaySetsForSeries(SeriesInstanceUID);
     }
 
-    const mappedAnnotations = getMappedAnnotations(annotation, displaySetService);
-    const displayText = getDisplayText(mappedAnnotations, displaySet);
+    const { points, textBox } = data.handles;
+
+    const mappedAnnotations = getMappedAnnotations(annotation, DisplaySetService);
+
+    const displayText = getDisplayText(mappedAnnotations);
+    const getReport = () => _getReport(mappedAnnotations, points, FrameOfReferenceUID);
 
     return {
       uid: annotationUID,
       SOPInstanceUID,
       FrameOfReferenceUID,
-      points: data.contour.polyline,
-      textBox: data.handles.textBox,
+      points,
+      textBox,
       metadata,
-      frameNumber,
       referenceSeriesUID: SeriesInstanceUID,
       referenceStudyUID: StudyInstanceUID,
-      referencedImageId,
       toolName: metadata.toolName,
       displaySetInstanceUID: displaySet.displaySetInstanceUID,
       label: data.label,
       displayText: displayText,
-      data: data.cachedStats,
+      data: { ...data, ...data.cachedStats },
       type: getValueTypeFromToolType(toolName),
-      getReport: () => getColumnValueReport(annotation, customizationService),
-      isLocked,
-      isVisible,
+      getReport,
     };
   },
 };
 
 /**
- * Maps annotations to a structured format with relevant attributes.
+ * It maps an imaging library annotation to a list of simplified annotation properties.
  *
- * @param {Object} annotation The annotation object.
- * @param {DisplaySetService} displaySetService Service for managing display sets.
- * @returns {Array} Mapped annotations.
+ * @param {Object} annotationData
+ * @param {Object} DisplaySetService
+ * @returns
  */
-function getMappedAnnotations(annotation, displaySetService) {
-  const { metadata, data } = annotation;
-  const { cachedStats } = data;
+function getMappedAnnotations(annotationData, DisplaySetService) {
+  const { metadata, data } = annotationData;
+  const { label } = data;
   const { referencedImageId } = metadata;
-  const targets = Object.keys(cachedStats);
-
-  if (!targets.length) {
-    return [];
-  }
 
   const annotations = [];
-  Object.keys(cachedStats).forEach(targetId => {
-    const targetStats = cachedStats[targetId];
 
-    const { SOPInstanceUID, SeriesInstanceUID, frameNumber } = getSOPInstanceAttributes(
-      referencedImageId,
-      displaySetService,
-      annotation
-    );
+  const { SOPInstanceUID: _SOPInstanceUID, SeriesInstanceUID: _SeriesInstanceUID } =
+    getSOPInstanceAttributes(referencedImageId) || {};
 
-    const displaySet = displaySetService.getDisplaySetsForSeries(SeriesInstanceUID)[0];
+  if (!_SOPInstanceUID || !_SeriesInstanceUID) {
+    return annotations;
+  }
 
-    const { SeriesNumber } = displaySet;
-    const { mean, stdDev, max, area, Modality, areaUnit, modalityUnit } = targetStats;
+  const displaySet = DisplaySetService.getDisplaySetForSOPInstanceUID(
+    _SOPInstanceUID,
+    _SeriesInstanceUID
+  );
 
-    annotations.push({
-      SeriesInstanceUID,
-      SOPInstanceUID,
-      SeriesNumber,
-      frameNumber,
-      Modality,
-      unit: modalityUnit,
-      mean,
-      stdDev,
-      max,
-      area,
-      areaUnit,
-    });
+  const { SeriesNumber, SeriesInstanceUID } = displaySet;
+
+  annotations.push({
+    SeriesInstanceUID,
+    SeriesNumber,
+    label,
+    data,
   });
 
   return annotations;
 }
 
 /**
- * Converts the measurement data to a format suitable for report generation.
- *
- * @param {object} annotation The annotation object.
- * @param {CustomizationService} customizationService Service for customization.
- * @returns {object} Report's content.
+ * TBD
+ * This function is used to convert the measurement data to a format that is suitable for the report generation (e.g. for the csv report).
+ * The report returns a list of columns and corresponding values.
+ * @param {*} mappedAnnotations
+ * @param {*} points
+ * @param {*} FrameOfReferenceUID
+ * @returns Object representing the report's content for this tool.
  */
-function getColumnValueReport(annotation, customizationService) {
-  const { PlanarFreehandROI } = customizationService.getCustomization('cornerstone.measurements');
-  const { report } = PlanarFreehandROI;
+function _getReport(mappedAnnotations, points, FrameOfReferenceUID) {
   const columns = [];
   const values = [];
 
-  /** Add type */
-  columns.push('AnnotationType');
-  values.push('Cornerstone:PlanarFreehandROI');
-
-  /** Add cachedStats */
-  const { metadata, data } = annotation;
-  const stats = data.cachedStats[`imageId:${metadata.referencedImageId}`];
-
-  report.forEach(({ name, value }) => {
-    columns.push(name);
-    stats[value] ? values.push(stats[value]) : values.push('not available');
-  });
-
-  /** Add FOR */
-  if (metadata.FrameOfReferenceUID) {
-    columns.push('FrameOfReferenceUID');
-    values.push(metadata.FrameOfReferenceUID);
-  }
-
-  /** Add points */
-  if (data.contour.polyline) {
-    columns.push('points');
-    values.push(data.contour.polyline.map(p => p.join(' ')).join(';'));
-  }
-
-  return { columns, values };
+  return {
+    columns,
+    values,
+  };
 }
 
-/**
- * Retrieves the display text for an annotation in a display set.
- *
- * @param {Array} mappedAnnotations The mapped annotations.
- * @param {Object} displaySet The display set object.
- * @returns {Object} Display text with primary and secondary information.
- */
-function getDisplayText(mappedAnnotations, displaySet) {
-  const displayText = {
-    primary: [],
-    secondary: [],
-  };
-
-  if (!mappedAnnotations || !mappedAnnotations.length) {
-    return displayText;
-  }
-
-  // Area is the same for all series
-  const { area, SOPInstanceUID, frameNumber, areaUnit } = mappedAnnotations[0];
-
-  const instance = displaySet.instances.find(image => image.SOPInstanceUID === SOPInstanceUID);
-
-  let InstanceNumber;
-  if (instance) {
-    InstanceNumber = instance.InstanceNumber;
-  }
-
-  const instanceText = InstanceNumber ? ` I: ${InstanceNumber}` : '';
-  const frameText = displaySet.isMultiFrame ? ` F: ${frameNumber}` : '';
-
-  const roundedArea = utils.roundNumber(area || 0, 2);
-  displayText.primary.push(`${roundedArea} ${getDisplayUnit(areaUnit)}`);
-
-  mappedAnnotations.forEach(mappedAnnotation => {
-    const { unit, max, SeriesNumber } = mappedAnnotation;
-
-    const maxStr = getStatisticDisplayString(max, unit, 'max');
-
-    displayText.primary.push(maxStr);
-    displayText.secondary.push(`S: ${SeriesNumber}${instanceText}${frameText}`);
-  });
-
-  return displayText;
+function getDisplayText(mappedAnnotations) {
+  return '';
 }
 
 export default PlanarFreehandROI;

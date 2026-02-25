@@ -1,6 +1,6 @@
-import { Types, DicomMetadataStore } from '@ohif/core';
+import { ServicesManager, utils, Types } from '@ohif/core';
 
-import { ContextMenuController } from './CustomizableContextMenu';
+import { ContextMenuController, defaultContextMenu } from './CustomizableContextMenu';
 import DicomTagBrowser from './DicomTagBrowser/DicomTagBrowser';
 import reuseCachedLayouts from './utils/reuseCachedLayouts';
 import findViewportsByPosition, {
@@ -10,21 +10,14 @@ import findViewportsByPosition, {
 import { ContextMenuProps } from './CustomizableContextMenu/types';
 import { NavigateHistory } from './types/commandModuleTypes';
 import { history } from '@ohif/app';
-import { useViewportGridStore } from './stores/useViewportGridStore';
-import { useDisplaySetSelectorStore } from './stores/useDisplaySetSelectorStore';
-import { useHangingProtocolStageIndexStore } from './stores/useHangingProtocolStageIndexStore';
-import { useToggleHangingProtocolStore } from './stores/useToggleHangingProtocolStore';
-import { useViewportsByPositionStore } from './stores/useViewportsByPositionStore';
-import { useToggleOneUpViewportGridStore } from './stores/useToggleOneUpViewportGridStore';
-import requestDisplaySetCreationForStudy from './Panels/requestDisplaySetCreationForStudy';
-import promptSaveReport from './utils/promptSaveReport';
+
+const { subscribeToNextViewportGridChange } = utils;
 
 export type HangingProtocolParams = {
   protocolId?: string;
   stageIndex?: number;
   activeStudyUID?: string;
   stageId?: string;
-  reset?: false;
 };
 
 export type UpdateViewportDisplaySetParams = {
@@ -32,10 +25,18 @@ export type UpdateViewportDisplaySetParams = {
   excludeNonImageModalities?: boolean;
 };
 
+/**
+ * Determine if a command is a hanging protocol one.
+ * For now, just use the two hanging protocol commands that are in this
+ * commands module, but if others get added elsewhere this may need enhancing.
+ */
+const isHangingProtocolCommand = command =>
+  command &&
+  (command.commandName === 'setHangingProtocol' || command.commandName === 'toggleHangingProtocol');
+
 const commandsModule = ({
   servicesManager,
   commandsManager,
-  extensionManager,
 }: Types.Extensions.ExtensionParams): Types.Extensions.CommandsModule => {
   const {
     customizationService,
@@ -44,64 +45,14 @@ const commandsModule = ({
     uiNotificationService,
     viewportGridService,
     displaySetService,
-    multiMonitorService,
-  } = servicesManager.services;
+    stateSyncService,
+    toolbarService,
+  } = (servicesManager as ServicesManager).services;
 
   // Define a context menu controller for use with any context menus
   const contextMenuController = new ContextMenuController(servicesManager, commandsManager);
 
   const actions = {
-    /**
-     * Runs a command in multi-monitor mode.  No-op if not multi-monitor.
-     */
-    multimonitor: async options => {
-      const { screenDelta, StudyInstanceUID, commands, hashParams } = options;
-      if (multiMonitorService.numberOfScreens < 2) {
-        return options.fallback?.(options);
-      }
-
-      const newWindow = await multiMonitorService.launchWindow(
-        StudyInstanceUID,
-        screenDelta,
-        hashParams
-      );
-
-      // Only run commands if we successfully got a window with a commands manager
-      if (newWindow && commands) {
-        // Todo: fix this properly, but it takes time for the new window to load
-        // and then the commandsManager is available for it
-        setTimeout(() => {
-          multiMonitorService.run(screenDelta, commands, options);
-        }, 1000);
-      }
-    },
-
-    /** Displays a prompt and then save the report if relevant */
-    promptSaveReport: props => {
-      const { StudyInstanceUID } = props;
-      promptSaveReport({ servicesManager, commandsManager, extensionManager }, props, {
-        data: { StudyInstanceUID },
-      });
-    },
-
-    /**
-     * Ensures that the specified study is available for display
-     * Then, if commands is specified, runs the given commands list/instance
-     */
-    loadStudy: async options => {
-      const { StudyInstanceUID } = options;
-      const displaySets = displaySetService.getActiveDisplaySets();
-      const isActive = displaySets.find(ds => ds.StudyInstanceUID === StudyInstanceUID);
-      if (isActive) {
-        return;
-      }
-      const [dataSource] = extensionManager.getActiveDataSource();
-      await requestDisplaySetCreationForStudy(dataSource, displaySetService, StudyInstanceUID);
-
-      const study = DicomMetadataStore.getStudy(StudyInstanceUID);
-      hangingProtocolService.addStudy(study);
-    },
-
     /**
      * Show the context menu.
      * @param options.menuId defines the menu name to lookup, from customizationService
@@ -122,7 +73,10 @@ const commandsModule = ({
       const optionsToUse = { ...options };
 
       if (menuCustomizationId) {
-        Object.assign(optionsToUse, customizationService.getCustomization(menuCustomizationId));
+        Object.assign(
+          optionsToUse,
+          customizationService.get(menuCustomizationId, defaultContextMenu)
+        );
       }
 
       // TODO - make the selectorProps richer by including the study metadata and display set.
@@ -149,9 +103,43 @@ const commandsModule = ({
         type: type,
       });
     },
+    clearMeasurements: () => {
+      measurementService.clear();
+    },
 
-    clearMeasurements: options => {
-      measurementService.clearMeasurements(options.measurementFilter);
+    /**
+     * Toggles off all tools which contain a commandName of setHangingProtocol
+     * or toggleHangingProtocol, and which match/don't match the protocol id/stage
+     */
+    toggleHpTools: () => {
+      const {
+        protocol,
+        stageIndex: toggleStageIndex,
+        stage,
+      } = hangingProtocolService.getActiveProtocol();
+      const enableListener = button => {
+        if (!button.id) {
+          return;
+        }
+        const { commands, items, primary } = button.props || button;
+        if (primary) {
+          enableListener(primary);
+        }
+        if (items) {
+          items.forEach(enableListener);
+        }
+        const hpCommand = commands?.find?.(isHangingProtocolCommand);
+        if (!hpCommand) {
+          return;
+        }
+        const { protocolId, stageIndex, stageId } = hpCommand.commandOptions;
+        const isActive =
+          (!protocolId || protocolId === protocol.id) &&
+          (stageIndex === undefined || stageIndex === toggleStageIndex) &&
+          (!stageId || stageId === stage.id);
+        toolbarService.setToggled(button.id, isActive);
+      };
+      Object.values(toolbarService.getButtons()).forEach(enableListener);
     },
 
     /**
@@ -177,33 +165,25 @@ const commandsModule = ({
      * @param options.stageId - the stageId to apply
      * @param options.stageIndex - the index of the stage to go to.
      * @param options.reset - flag to indicate if the HP should be reset to its original and not restored to a previous state
-     *
-     * commandsManager.run('setHangingProtocol', {
-     *   activeStudyUID: '1.2.3',
-     *   protocolId: 'myProtocol',
-     *   stageId: 'myStage',
-     *   stageIndex: 0,
-     *   reset: false,
-     * });
      */
     setHangingProtocol: ({
       activeStudyUID = '',
-      StudyInstanceUID = '',
       protocolId,
       stageId,
       stageIndex,
       reset = false,
     }: HangingProtocolParams): boolean => {
-      const toUseStudyInstanceUID = activeStudyUID || StudyInstanceUID;
+      const primaryToolBeforeHPChange = toolbarService.getActivePrimaryTool();
       try {
         // Stores in the state the display set selector id to displaySetUID mapping
         // Pass in viewportId for the active viewport.  This item will get set as
         // the activeViewportId
         const state = viewportGridService.getState();
         const hpInfo = hangingProtocolService.getState();
-        reuseCachedLayouts(state, hangingProtocolService);
-        const { hangingProtocolStageIndexMap } = useHangingProtocolStageIndexStore.getState();
-        const { displaySetSelectorMap } = useDisplaySetSelectorStore.getState();
+        const { protocol: oldProtocol } = hangingProtocolService.getActiveProtocol();
+        const stateSyncReduce = reuseCachedLayouts(state, hangingProtocolService, stateSyncService);
+        const { hangingProtocolStageIndexMap, viewportGridStore, displaySetSelectorMap } =
+          stateSyncReduce;
 
         if (!protocolId) {
           // Reuse the previous protocol id, and optionally stage
@@ -213,7 +193,7 @@ const commandsModule = ({
           }
         } else if (stageIndex === undefined && stageId === undefined) {
           // Re-set the same stage as was previously used
-          const hangingId = `${toUseStudyInstanceUID || hpInfo.activeStudyUID}:${protocolId}`;
+          const hangingId = `${activeStudyUID || hpInfo.activeStudyUID}:${protocolId}`;
           stageIndex = hangingProtocolStageIndexMap[hangingId]?.stageIndex;
         }
 
@@ -224,35 +204,20 @@ const commandsModule = ({
             stageIndex,
           });
 
-        const activeStudyChanged = hangingProtocolService.setActiveStudyUID(toUseStudyInstanceUID);
+        if (activeStudyUID) {
+          hangingProtocolService.setActiveStudyUID(activeStudyUID);
+        }
 
-        const storedHanging = `${toUseStudyInstanceUID || hangingProtocolService.getState().activeStudyUID}:${protocolId}:${
+        const storedHanging = `${hangingProtocolService.getState().activeStudyUID}:${protocolId}:${
           useStageIdx || 0
         }`;
 
-        const { viewportGridState } = useViewportGridStore.getState();
-        const restoreProtocol = !reset && viewportGridState[storedHanging];
+        const restoreProtocol = !reset && viewportGridStore[storedHanging];
 
         if (
-          reset ||
-          (activeStudyChanged &&
-            !viewportGridState[storedHanging] &&
-            stageIndex === undefined &&
-            stageId === undefined)
-        ) {
-          // Run the hanging protocol fresh, re-using the existing study data
-          // This is done on reset or when the study changes and we haven't yet
-          // applied it, and don't specify exact stage to use.
-          const displaySets = displaySetService.getActiveDisplaySets();
-          const activeStudy = {
-            StudyInstanceUID: toUseStudyInstanceUID,
-            displaySets,
-          };
-          hangingProtocolService.run(activeStudy, protocolId);
-        } else if (
           protocolId === hpInfo.protocolId &&
           useStageIdx === hpInfo.stageIndex &&
-          !toUseStudyInstanceUID
+          !activeStudyUID
         ) {
           // Clear the HP setting to reset them
           hangingProtocolService.setProtocol(protocolId, {
@@ -267,18 +232,44 @@ const commandsModule = ({
             restoreProtocol,
           });
           if (restoreProtocol) {
-            viewportGridService.set(viewportGridState[storedHanging]);
+            viewportGridService.set(viewportGridStore[storedHanging]);
           }
         }
         // Do this after successfully applying the update
-        const { setDisplaySetSelector } = useDisplaySetSelectorStore.getState();
-        setDisplaySetSelector(
-          `${toUseStudyInstanceUID || hpInfo.activeStudyUID}:activeDisplaySet:0`,
-          null
-        );
+        // Note, don't store the active display set - it is only needed while
+        // changing display sets.  This causes jump to measurement to fail on
+        // multi-study display.
+        delete displaySetSelectorMap[
+          `${activeStudyUID || hpInfo.activeStudyUID}:activeDisplaySet:0`
+        ];
+        stateSyncService.store(stateSyncReduce);
+        // This is a default action applied
+        actions.toggleHpTools();
+
+        // try to use the same tool in the new hanging protocol stage
+        const primaryButton = toolbarService.getButton(primaryToolBeforeHPChange);
+        if (primaryButton) {
+          // is there any type of interaction on this button, if not it might be in the
+          // items. This is a bit of a hack, but it works for now.
+
+          let interactionType = primaryButton.props?.interactionType;
+
+          if (!interactionType && primaryButton.props?.items) {
+            const firstItem = primaryButton.props.items[0];
+            interactionType = firstItem.props?.interactionType || firstItem.props?.type;
+          }
+
+          if (interactionType) {
+            toolbarService.recordInteraction({
+              interactionType,
+              ...primaryButton.props,
+            });
+          }
+        }
         return true;
       } catch (e) {
         console.error(e);
+        actions.toggleHpTools();
         uiNotificationService.show({
           title: 'Apply Hanging Protocol',
           message: 'The hanging protocol could not be applied.',
@@ -295,8 +286,7 @@ const commandsModule = ({
         stageIndex: desiredStageIndex,
         activeStudy,
       } = hangingProtocolService.getActiveProtocol();
-      const { toggleHangingProtocol, setToggleHangingProtocol } =
-        useToggleHangingProtocolStore.getState();
+      const { toggleHangingProtocol } = stateSyncService.getState();
       const storedHanging = `${activeStudy.StudyInstanceUID}:${protocolId}:${stageIndex | 0}`;
       if (
         protocol.id === protocolId &&
@@ -308,9 +298,14 @@ const commandsModule = ({
         };
         return actions.setHangingProtocol(previousState);
       } else {
-        setToggleHangingProtocol(storedHanging, {
-          protocolId: protocol.id,
-          stageIndex: desiredStageIndex,
+        stateSyncService.store({
+          toggleHangingProtocol: {
+            ...toggleHangingProtocol,
+            [storedHanging]: {
+              protocolId: protocol.id,
+              stageIndex: desiredStageIndex,
+            },
+          },
         });
         return actions.setHangingProtocol({
           protocolId,
@@ -346,33 +341,30 @@ const commandsModule = ({
     /**
      * Changes the viewport grid layout in terms of the MxN layout.
      */
-    setViewportGridLayout: ({ numRows, numCols, isHangingProtocolLayout = false }) => {
+    setViewportGridLayout: ({ numRows, numCols }) => {
       const { protocol } = hangingProtocolService.getActiveProtocol();
       const onLayoutChange = protocol.callbacks?.onLayoutChange;
       if (commandsManager.run(onLayoutChange, { numRows, numCols }) === false) {
+        console.log('setViewportGridLayout running', onLayoutChange, numRows, numCols);
         // Don't apply the layout if the run command returns false
         return;
       }
 
       const completeLayout = () => {
         const state = viewportGridService.getState();
-        findViewportsByPosition(state, { numRows, numCols });
-
-        const { viewportsByPosition, initialInDisplay } = useViewportsByPositionStore.getState();
-
+        const stateReduce = findViewportsByPosition(state, { numRows, numCols }, stateSyncService);
         const findOrCreateViewport = layoutFindOrCreate.bind(
           null,
           hangingProtocolService,
-          isHangingProtocolLayout,
-          { ...viewportsByPosition, initialInDisplay }
+          stateReduce.viewportsByPosition
         );
 
         viewportGridService.setLayout({
           numRows,
           numCols,
           findOrCreateViewport,
-          isHangingProtocolLayout,
         });
+        stateSyncService.store(stateReduce);
       };
       // Need to finish any work in the callback
       window.setTimeout(completeLayout, 0);
@@ -380,15 +372,15 @@ const commandsModule = ({
 
     toggleOneUp() {
       const viewportGridState = viewportGridService.getState();
-      const { activeViewportId, viewports, layout, isHangingProtocolLayout } = viewportGridState;
+      const { activeViewportId, viewports, layout } = viewportGridState;
       const { displaySetInstanceUIDs, displaySetOptions, viewportOptions } =
         viewports.get(activeViewportId);
 
       if (layout.numCols === 1 && layout.numRows === 1) {
         // The viewer is in one-up. Check if there is a state to restore/toggle back to.
-        const { toggleOneUpViewportGridStore } = useToggleOneUpViewportGridStore.getState();
+        const { toggleOneUpViewportGridStore } = stateSyncService.getState();
 
-        if (!toggleOneUpViewportGridStore) {
+        if (!toggleOneUpViewportGridStore.layout) {
           return;
         }
         // There is a state to toggle back to. The viewport that was
@@ -407,8 +399,7 @@ const commandsModule = ({
                 .map(displaySetInstanceUID =>
                   hangingProtocolService.getViewportsRequireUpdate(
                     viewportIdToUpdate,
-                    displaySetInstanceUID,
-                    isHangingProtocolLayout
+                    displaySetInstanceUID
                   )
                 )
                 .flat();
@@ -445,20 +436,16 @@ const commandsModule = ({
           activeViewportId: viewportIdToUpdate,
           layoutOptions,
           findOrCreateViewport,
-          isHangingProtocolLayout: true,
         });
-
-        // Reset crosshairs after restoring the layout
-        setTimeout(() => {
-          commandsManager.runCommand('resetCrosshairs');
-        }, 0);
       } else {
         // We are not in one-up, so toggle to one up.
 
         // Store the current viewport grid state so we can toggle it back later.
-        const { setToggleOneUpViewportGridStore } = useToggleOneUpViewportGridStore.getState();
-        setToggleOneUpViewportGridStore(viewportGridState);
+        stateSyncService.store({
+          toggleOneUpViewportGridStore: viewportGridState,
+        });
 
+        // This findOrCreateViewport only return one viewport - the active
         // one being toggled to one up.
         const findOrCreateViewport = () => {
           return {
@@ -473,8 +460,20 @@ const commandsModule = ({
           numRows: 1,
           numCols: 1,
           findOrCreateViewport,
-          isHangingProtocolLayout: true,
         });
+
+        // Subscribe to ANY (i.e. manual and hanging protocol) layout changes so that
+        // any grid layout state to toggle to from one up is cleared. This is performed on
+        // a timeout to avoid clearing the state for the actual to one up change.
+        // Whenever the next layout change event is fired, the subscriptions are unsubscribed.
+        const clearToggleOneUpViewportGridStore = () => {
+          const toggleOneUpViewportGridStore = {};
+          stateSyncService.store({
+            toggleOneUpViewportGridStore,
+          });
+        };
+
+        subscribeToNextViewportGridChange(viewportGridService, clearToggleOneUpViewportGridStore);
       }
     },
 
@@ -500,7 +499,7 @@ const commandsModule = ({
       history.navigate(historyArgs.to, historyArgs.options);
     },
 
-    openDICOMTagViewer({ displaySetInstanceUID }: { displaySetInstanceUID?: string }) {
+    openDICOMTagViewer() {
       const { activeViewportId, viewports } = viewportGridService.getState();
       const activeViewportSpecificData = viewports.get(activeViewportId);
       const { displaySetInstanceUIDs } = activeViewportSpecificData;
@@ -508,15 +507,15 @@ const commandsModule = ({
       const displaySets = displaySetService.activeDisplaySets;
       const { UIModalService } = servicesManager.services;
 
-      const defaultDisplaySetInstanceUID = displaySetInstanceUID || displaySetInstanceUIDs[0];
+      const displaySetInstanceUID = displaySetInstanceUIDs[0];
       UIModalService.show({
         content: DicomTagBrowser,
         contentProps: {
           displaySets,
-          displaySetInstanceUID: defaultDisplaySetInstanceUID,
+          displaySetInstanceUID,
+          onClose: UIModalService.hide,
         },
         title: 'DICOM Tag Browser',
-        containerClassName: 'max-w-3xl',
       });
     },
 
@@ -536,11 +535,7 @@ const commandsModule = ({
       const { activeViewportId, viewports } = viewportGridService.getState();
 
       const activeViewport = viewports.get(activeViewportId);
-      const activeDisplaySetInstanceUID = activeViewport?.displaySetInstanceUIDs?.[0];
-
-      if (!activeDisplaySetInstanceUID) {
-        return;
-      }
+      const activeDisplaySetInstanceUID = activeViewport.displaySetInstanceUIDs[0];
 
       const thumbnailList = document.querySelector('#ohif-thumbnail-list');
 
@@ -548,9 +543,21 @@ const commandsModule = ({
         return;
       }
 
+      const thumbnailListBounds = thumbnailList.getBoundingClientRect();
+
       const thumbnail = document.querySelector(`#thumbnail-${activeDisplaySetInstanceUID}`);
 
       if (!thumbnail) {
+        return;
+      }
+
+      const thumbnailBounds = thumbnail.getBoundingClientRect();
+
+      // This only handles a vertical thumbnail list.
+      if (
+        thumbnailBounds.top >= thumbnailListBounds.top &&
+        thumbnailBounds.top <= thumbnailListBounds.bottom
+      ) {
         return;
       }
 
@@ -563,10 +570,14 @@ const commandsModule = ({
     }: UpdateViewportDisplaySetParams) => {
       const nonImageModalities = ['SR', 'SEG', 'SM', 'RTSTRUCT', 'RTPLAN', 'RTDOSE'];
 
+      // Sort the display sets as per the hanging protocol service viewport/display set scoring system.
+      // The thumbnail list uses the same sorting.
+      const dsSortFn = hangingProtocolService.getDisplaySetSortFunction();
       const currentDisplaySets = [...displaySetService.activeDisplaySets];
 
-      const { activeViewportId, viewports, isHangingProtocolLayout } =
-        viewportGridService.getState();
+      currentDisplaySets.sort(dsSortFn);
+
+      const { activeViewportId, viewports } = viewportGridService.getState();
 
       const { displaySetInstanceUIDs } = viewports.get(activeViewportId);
 
@@ -600,8 +611,7 @@ const commandsModule = ({
       try {
         updatedViewports = hangingProtocolService.getViewportsRequireUpdate(
           activeViewportId,
-          displaySetInstanceUID,
-          isHangingProtocolLayout
+          displaySetInstanceUID
         );
       } catch (error) {
         console.warn(error);
@@ -614,36 +624,72 @@ const commandsModule = ({
         });
       }
 
-      commandsManager.run('setDisplaySetsForViewports', { viewportsToUpdate: updatedViewports });
+      viewportGridService.setDisplaySetsForViewports(updatedViewports);
 
       setTimeout(() => actions.scrollActiveThumbnailIntoView(), 0);
     },
   };
 
   const definitions = {
-    multimonitor: actions.multimonitor,
-    promptSaveReport: actions.promptSaveReport,
-    loadStudy: actions.loadStudy,
-    showContextMenu: actions.showContextMenu,
-    closeContextMenu: actions.closeContextMenu,
-    clearMeasurements: actions.clearMeasurements,
-    displayNotification: actions.displayNotification,
-    setHangingProtocol: actions.setHangingProtocol,
-    toggleHangingProtocol: actions.toggleHangingProtocol,
-    navigateHistory: actions.navigateHistory,
+    showContextMenu: {
+      commandFn: actions.showContextMenu,
+    },
+    closeContextMenu: {
+      commandFn: actions.closeContextMenu,
+    },
+    clearMeasurements: {
+      commandFn: actions.clearMeasurements,
+      storeContexts: [],
+      options: {},
+    },
+    displayNotification: {
+      commandFn: actions.displayNotification,
+      storeContexts: [],
+      options: {},
+    },
+    setHangingProtocol: {
+      commandFn: actions.setHangingProtocol,
+      storeContexts: [],
+      options: {},
+    },
+    toggleHangingProtocol: {
+      commandFn: actions.toggleHangingProtocol,
+      storeContexts: [],
+      options: {},
+    },
+    navigateHistory: {
+      commandFn: actions.navigateHistory,
+      storeContexts: [],
+      options: {},
+    },
     nextStage: {
       commandFn: actions.deltaStage,
+      storeContexts: [],
       options: { direction: 1 },
     },
     previousStage: {
       commandFn: actions.deltaStage,
+      storeContexts: [],
       options: { direction: -1 },
     },
-    setViewportGridLayout: actions.setViewportGridLayout,
-    toggleOneUp: actions.toggleOneUp,
-    openDICOMTagViewer: actions.openDICOMTagViewer,
-    updateViewportDisplaySet: actions.updateViewportDisplaySet,
-    scrollActiveThumbnailIntoView: actions.scrollActiveThumbnailIntoView,
+    setViewportGridLayout: {
+      commandFn: actions.setViewportGridLayout,
+      storeContexts: [],
+      options: {},
+    },
+    toggleOneUp: {
+      commandFn: actions.toggleOneUp,
+      storeContexts: [],
+      options: {},
+    },
+    openDICOMTagViewer: {
+      commandFn: actions.openDICOMTagViewer,
+    },
+    updateViewportDisplaySet: {
+      commandFn: actions.updateViewportDisplaySet,
+      storeContexts: [],
+      options: {},
+    },
   };
 
   return {

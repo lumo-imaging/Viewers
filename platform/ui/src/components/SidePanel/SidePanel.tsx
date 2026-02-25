@@ -2,7 +2,8 @@ import classnames from 'classnames';
 import PropTypes from 'prop-types';
 import React, { CSSProperties, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icons } from '@ohif/ui-next';
+
+import Icon from '../Icon';
 import Tooltip from '../Tooltip';
 
 type StyleMap = {
@@ -97,11 +98,10 @@ const getTabClassNames = (
   numColumns: number,
   numTabs: number,
   tabIndex: number,
-  isActiveTab: boolean,
-  isTabDisabled: boolean
+  isActiveTab: boolean
 ) =>
   classnames('h-[28px] mb-[2px] cursor-pointer text-white bg-black', {
-    'hover:text-primary-active': !isActiveTab && !isTabDisabled,
+    'hover:text-primary-active': !isActiveTab,
     'rounded-l': tabIndex % numColumns === 0,
     'rounded-r': (tabIndex + 1) % numColumns === 0 || tabIndex === numTabs - 1,
   });
@@ -137,15 +137,6 @@ const createStyleMap = (
   };
 };
 
-const getToolTipContent = (label: string, disabled: boolean) => {
-  return (
-    <>
-      <div>{label}</div>
-      {disabled && <div className="text-white">{'Not available based on current context'}</div>}
-    </>
-  );
-};
-
 const createBaseStyle = (expandedWidth: number) => {
   return {
     maxWidth: `${expandedWidth}px`,
@@ -160,11 +151,10 @@ const createBaseStyle = (expandedWidth: number) => {
 const SidePanel = ({
   side,
   className,
-  activeTabIndex: activeTabIndexProp = null,
+  activeTabIndex: activeTabIndexProp,
   tabs,
   onOpen,
   expandedWidth = 248,
-  onActiveTabIndexChange,
 }) => {
   const { t } = useTranslation('SidePanel');
 
@@ -178,15 +168,14 @@ const SidePanel = ({
   const openStatus = panelOpen ? 'open' : 'closed';
   const style = Object.assign({}, styleMap[openStatus][side], baseStyle);
 
-  const updatePanelOpen = useCallback(
-    (panelOpen: boolean) => {
-      setPanelOpen(panelOpen);
-      if (panelOpen && onOpen) {
-        onOpen();
-      }
-    },
-    [onOpen]
-  );
+  const ActiveComponent = tabs[activeTabIndex]?.content;
+
+  const updatePanelOpen = useCallback((panelOpen: boolean) => {
+    setPanelOpen(panelOpen);
+    if (panelOpen) {
+      onOpen?.();
+    }
+  }, []);
 
   const updateActiveTabIndex = useCallback(
     (activeTabIndex: number) => {
@@ -197,12 +186,8 @@ const SidePanel = ({
 
       setActiveTabIndex(activeTabIndex);
       updatePanelOpen(true);
-
-      if (onActiveTabIndexChange) {
-        onActiveTabIndexChange({ activeTabIndex });
-      }
     },
-    [onActiveTabIndexChange, updatePanelOpen]
+    [updatePanelOpen]
   );
 
   useEffect(() => {
@@ -219,11 +204,12 @@ const SidePanel = ({
             side === 'left' ? 'justify-end pr-2' : 'justify-start pl-2'
           )}
           onClick={() => {
-            updatePanelOpen(!panelOpen);
+            updatePanelOpen(prev => !prev);
           }}
           data-cy={`side-panel-header-${side}`}
         >
-          <Icons.NavigationPanelReveal
+          <Icon
+            name={'navigation-panel-right-reveal'}
             className={classnames('text-primary-active', side === 'left' && 'rotate-180 transform')}
           />
         </div>
@@ -232,10 +218,10 @@ const SidePanel = ({
             <Tooltip
               position={side === 'left' ? 'right' : 'left'}
               key={index}
-              content={getToolTipContent(childComponent.label, childComponent.disabled)}
+              content={`${childComponent.label}`}
               className={classnames(
                 'flex items-center',
-                side === 'left' ? 'justify-end' : 'justify-start'
+                side === 'left' ? 'justify-end ' : 'justify-start '
               )}
             >
               <div
@@ -243,15 +229,12 @@ const SidePanel = ({
                 data-cy={`${childComponent.name}-btn`}
                 className="text-primary-active hover:cursor-pointer"
                 onClick={() => {
-                  return childComponent.disabled ? null : updateActiveTabIndex(index);
+                  updateActiveTabIndex(index);
                 }}
               >
-                <Icons.ByName
+                <Icon
                   name={childComponent.iconName}
-                  className={classnames({
-                    'text-primary-active': true,
-                    'ohif-disabled': childComponent.disabled,
-                  })}
+                  className="text-primary-active"
                   style={{
                     width: '22px',
                     height: '22px',
@@ -274,11 +257,11 @@ const SidePanel = ({
         )}
         style={{ width: `${closeIconWidth}px` }}
         onClick={() => {
-          updatePanelOpen(!panelOpen);
+          updatePanelOpen(prev => !prev);
         }}
         data-cy={`side-panel-header-${side}`}
       >
-        <Icons.ByName
+        <Icon
           name={openStateIconName[side]}
           className="text-primary-active"
         />
@@ -290,13 +273,12 @@ const SidePanel = ({
     const numCols = getNumGridColumns(tabs.length, gridWidth);
 
     return (
-      <div className={classnames('flex grow', side === 'right' ? 'justify-start' : 'justify-end')}>
+      <div className={classnames('flex grow ', side === 'right' ? 'justify-start' : 'justify-end')}>
         <div
           className={classnames('bg-primary-dark text-primary-active flex flex-wrap')}
           style={getGridStyle(side, tabs.length, gridWidth, expandedWidth)}
         >
           {tabs.map((tab, tabIndex) => {
-            const { disabled } = tab;
             return (
               <React.Fragment key={tabIndex}>
                 {tabIndex % numCols !== 0 && (
@@ -312,31 +294,27 @@ const SidePanel = ({
                 <Tooltip
                   position={'bottom'}
                   key={tabIndex}
-                  content={getToolTipContent(tab.label, disabled)}
+                  content={`${tab.label}`}
                 >
                   <div
                     className={getTabClassNames(
                       numCols,
                       tabs.length,
                       tabIndex,
-                      tabIndex === activeTabIndex,
-                      disabled
+                      tabIndex === activeTabIndex
                     )}
                     style={getTabStyle(tabs.length)}
-                    onClick={() => {
-                      return disabled ? null : updateActiveTabIndex(tabIndex);
-                    }}
+                    onClick={() => updateActiveTabIndex(tabIndex)}
                     data-cy={`${tab.name}-btn`}
                   >
                     <div className={getTabIconClassNames(tabs.length, tabIndex === activeTabIndex)}>
-                      <Icons.ByName
+                      <Icon
                         name={tab.iconName}
-                        className={`${tab.disabled && 'ohif-disabled'}`}
                         style={{
                           width: '22px',
                           height: '22px',
                         }}
-                      />
+                      ></Icon>
                     </div>
                   </div>
                 </Tooltip>
@@ -352,7 +330,7 @@ const SidePanel = ({
     return (
       <div
         className={classnames(
-          'text-primary-active flex grow cursor-pointer select-none justify-center self-center text-[13px]'
+          'text-primary-active flex grow cursor-pointer justify-center self-center text-[13px]'
         )}
         style={{
           ...(side === 'left'
@@ -360,7 +338,7 @@ const SidePanel = ({
             : { marginRight: `${closeIconWidth}px` }),
         }}
         data-cy={`${tabs[0].name}-btn`}
-        onClick={() => updatePanelOpen(!panelOpen)}
+        onClick={() => updatePanelOpen(prev => !prev)}
       >
         <span>{tabs[0].label}</span>
       </div>
@@ -369,7 +347,7 @@ const SidePanel = ({
 
   const getOpenStateComponent = () => {
     return (
-      <div className="bg-primary-dark flex select-none rounded-t pt-1.5 pb-[2px]">
+      <div className="bg-primary-dark flex rounded-t pt-1.5 pb-[2px]">
         {getCloseIcon()}
         {tabs.length === 1 ? getOneTabComponent() : getTabGridComponent()}
       </div>
@@ -384,18 +362,18 @@ const SidePanel = ({
       {panelOpen ? (
         <>
           {getOpenStateComponent()}
-          {tabs.map((tab, tabIndex) => {
-            if (tabIndex === activeTabIndex) {
-              return <tab.content key={tabIndex} />;
-            }
-            return null;
-          })}
+          <ActiveComponent />
         </>
       ) : (
         <React.Fragment>{getCloseStateComponent()}</React.Fragment>
       )}
     </div>
   );
+};
+
+SidePanel.defaultProps = {
+  defaultComponentOpen: null,
+  activeTabIndex: null, // the default is to close the side panel
 };
 
 SidePanel.propTypes = {
@@ -414,7 +392,6 @@ SidePanel.propTypes = {
     ),
   ]),
   onOpen: PropTypes.func,
-  onActiveTabIndexChange: PropTypes.func,
   expandedWidth: PropTypes.number,
 };
 

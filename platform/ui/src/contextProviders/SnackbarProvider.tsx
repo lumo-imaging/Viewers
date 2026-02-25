@@ -8,7 +8,7 @@ const SnackbarContext = createContext(null);
 
 export const useSnackbar = () => useContext(SnackbarContext);
 
-const SnackbarProvider = ({ children, service = null }) => {
+const SnackbarProvider = ({ children, service }) => {
   const DEFAULT_OPTIONS = {
     title: '',
     message: '',
@@ -102,6 +102,10 @@ const SnackbarProvider = ({ children, service = null }) => {
       {children}
     </SnackbarContext.Provider>
   );
+};
+
+SnackbarProvider.defaultProps = {
+  service: null,
 };
 
 SnackbarProvider.propTypes = {

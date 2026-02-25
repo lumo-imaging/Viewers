@@ -3,8 +3,7 @@ import { useEffect } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router';
 import CallbackPage from '../routes/CallbackPage';
 import SignoutCallbackComponent from '../routes/SignoutCallbackComponent';
-import LegacyClient from './legacyOIDCClient';
-import NextClient from './nextOIDCClient';
+import getUserManagerForOpenIdConnectClient from './getUserManagerForOpenIdConnectClient.js';
 
 function _isAbsoluteUrl(url) {
   return url.includes('http://') || url.includes('https://');
@@ -44,9 +43,7 @@ const initUserManager = (oidc, routerBasename) => {
     post_logout_redirect_uri: _makeAbsoluteIfNecessary(post_logout_redirect_uri, baseUri),
   });
 
-  const client = firstOpenIdClient.response_type === 'code' ? NextClient : LegacyClient;
-
-  return client(openIdConnectConfiguration);
+  return getUserManagerForOpenIdConnectClient(openIdConnectConfiguration);
 };
 
 function LogoutComponent(props) {
@@ -110,10 +107,8 @@ function OpenIdConnectRoutes({ oidc, routerBasename, userAuthenticationService }
     };
   };
 
-  const handleUnauthenticated = () => {
-    // Note: Don't await the redirect. If you make this component async it
-    // causes a react error before redirect as it returns a promise of a component rather than a component.
-    userManager.signinRedirect();
+  const handleUnauthenticated = async () => {
+    await userManager.signinRedirect();
 
     // return null because this is used in a react component
     return null;
@@ -147,36 +142,17 @@ function OpenIdConnectRoutes({ oidc, routerBasename, userAuthenticationService }
     });
   }, []);
 
-  useEffect(() => {
-    const userLoadedHandler = user => {
-      userAuthenticationService.setUser(user);
-    };
-
-    userManager.events.addUserLoaded(userLoadedHandler);
-
-    // Cleanup on component unmount.
-    return () => {
-      userManager.events.removeUserLoaded(userLoadedHandler);
-    };
-  }, []);
-
   const oidcAuthority = oidc[0].authority;
 
   const location = useLocation();
   const { pathname, search } = location;
 
-  const redirectURI = userManager.settings._redirect_uri ?? userManager.settings.redirect_uri;
-  const silentRedirectURI =
-    userManager.settings._silent_redirect_uri ?? userManager.settings.silent_redirect_uri;
-  const postLogoutRedirectURI =
-    userManager.settings._post_logout_redirect_uri ?? userManager.settings.post_logout_redirect_uri;
-
-  const redirect_uri = new URL(redirectURI).pathname.replace(
+  const redirect_uri = new URL(userManager.settings._redirect_uri).pathname.replace(
     routerBasename !== '/' ? routerBasename : '',
     ''
   );
-  const silent_refresh_uri = new URL(silentRedirectURI).pathname; //.replace(routerBasename,'')
-  const post_logout_redirect_uri = new URL(postLogoutRedirectURI).pathname; //.replace(routerBasename,'');
+  const silent_refresh_uri = new URL(userManager.settings._silent_redirect_uri).pathname; //.replace(routerBasename,'')
+  const post_logout_redirect_uri = new URL(userManager.settings._post_logout_redirect_uri).pathname; //.replace(routerBasename,'');
 
   // const pathnameRelative = pathname.replace(routerBasename,'');
 

@@ -1,9 +1,7 @@
 import SUPPORTED_TOOLS from './constants/supportedTools';
-import { getIsLocked } from './utils/getIsLocked';
 import getSOPInstanceAttributes from './utils/getSOPInstanceAttributes';
-import { getIsVisible } from './utils/getIsVisible';
 
-const ArrowAnnotate = {
+const Length = {
   toAnnotation: measurement => {},
 
   /**
@@ -16,14 +14,11 @@ const ArrowAnnotate = {
     csToolsEventDetail,
     displaySetService,
     cornerstoneViewportService,
-    getValueTypeFromToolType,
-    customizationService
+    getValueTypeFromToolType
   ) => {
-    const { annotation } = csToolsEventDetail;
+    const { annotation, viewportId } = csToolsEventDetail;
     const { metadata, data, annotationUID } = annotation;
 
-    const isLocked = getIsLocked(annotationUID);
-    const isVisible = getIsVisible(annotationUID);
     if (!metadata || !data) {
       console.warn('Length tool: Missing metadata or data');
       return null;
@@ -38,8 +33,8 @@ const ArrowAnnotate = {
 
     const { SOPInstanceUID, SeriesInstanceUID, StudyInstanceUID } = getSOPInstanceAttributes(
       referencedImageId,
-      displaySetService,
-      annotation
+      cornerstoneViewportService,
+      viewportId
     );
 
     let displaySet;
@@ -50,7 +45,7 @@ const ArrowAnnotate = {
         SeriesInstanceUID
       );
     } else {
-      displaySet = displaySetService.getDisplaySetsForSeries(SeriesInstanceUID)[0];
+      displaySet = displaySetService.getDisplaySetsForSeries(SeriesInstanceUID);
     }
 
     const { points, textBox } = data.handles;
@@ -58,7 +53,6 @@ const ArrowAnnotate = {
     const mappedAnnotations = getMappedAnnotations(annotation, displaySetService);
 
     const displayText = getDisplayText(mappedAnnotations, displaySet);
-    const getReport = () => _getReport(mappedAnnotations, points, FrameOfReferenceUID);
 
     return {
       uid: annotationUID,
@@ -66,12 +60,9 @@ const ArrowAnnotate = {
       FrameOfReferenceUID,
       points,
       textBox,
-      isLocked,
-      isVisible,
       metadata,
       referenceSeriesUID: SeriesInstanceUID,
       referenceStudyUID: StudyInstanceUID,
-      referencedImageId,
       frameNumber: mappedAnnotations[0]?.frameNumber || 1,
       toolName: metadata.toolName,
       displaySetInstanceUID: displaySet.displaySetInstanceUID,
@@ -79,7 +70,9 @@ const ArrowAnnotate = {
       displayText: displayText,
       data: data.cachedStats,
       type: getValueTypeFromToolType(toolName),
-      getReport,
+      getReport: () => {
+        throw new Error('Not implemented');
+      },
     };
   },
 };
@@ -91,13 +84,14 @@ function getMappedAnnotations(annotation, displaySetService) {
 
   const annotations = [];
 
-  const { SOPInstanceUID, SeriesInstanceUID, frameNumber } = getSOPInstanceAttributes(
-    referencedImageId,
-    displaySetService,
-    annotation
-  );
+  const { SOPInstanceUID, SeriesInstanceUID, frameNumber } =
+    getSOPInstanceAttributes(referencedImageId);
 
-  const displaySet = displaySetService.getDisplaySetsForSeries(SeriesInstanceUID)[0];
+  const displaySet = displaySetService.getDisplaySetForSOPInstanceUID(
+    SOPInstanceUID,
+    SeriesInstanceUID,
+    frameNumber
+  );
 
   const { SeriesNumber } = displaySet;
 
@@ -113,18 +107,16 @@ function getMappedAnnotations(annotation, displaySetService) {
 }
 
 function getDisplayText(mappedAnnotations, displaySet) {
-  const displayText = {
-    primary: [],
-    secondary: [],
-  };
-
-  if (!mappedAnnotations || !mappedAnnotations.length) {
-    return displayText;
+  if (!mappedAnnotations) {
+    return '';
   }
 
-  const { SeriesNumber, SOPInstanceUID, frameNumber, text } = mappedAnnotations[0];
+  const displayText = [];
 
-  const instance = displaySet.instances.find(image => image.SOPInstanceUID === SOPInstanceUID);
+  // Area is the same for all series
+  const { SeriesNumber, SOPInstanceUID, frameNumber } = mappedAnnotations[0];
+
+  const instance = displaySet.images.find(image => image.SOPInstanceUID === SOPInstanceUID);
 
   let InstanceNumber;
   if (instance) {
@@ -134,43 +126,9 @@ function getDisplayText(mappedAnnotations, displaySet) {
   const instanceText = InstanceNumber ? ` I: ${InstanceNumber}` : '';
   const frameText = displaySet.isMultiFrame ? ` F: ${frameNumber}` : '';
 
-  // Add the annotation text to the primary array
-  if (text) {
-    displayText.primary.push(text);
-  }
-
-  // Add the series information to the secondary array
-  displayText.secondary.push(`S: ${SeriesNumber}${instanceText}${frameText}`);
+  displayText.push(`(S: ${SeriesNumber}${instanceText}${frameText})`);
 
   return displayText;
 }
 
-function _getReport(mappedAnnotations, points, FrameOfReferenceUID) {
-  const columns = [];
-  const values = [];
-
-  columns.push('AnnotationType');
-  values.push('Cornerstone:ArrowAnnote');
-
-  mappedAnnotations.forEach(annotation => {
-    const { text } = annotation;
-    columns.push(`Text`);
-    values.push(text);
-  });
-
-  if (FrameOfReferenceUID) {
-    columns.push('FrameOfReferenceUID');
-    values.push(FrameOfReferenceUID);
-  }
-
-  if (points) {
-    columns.push('points');
-    values.push(points.map(p => p.join(' ')).join(';'));
-  }
-
-  return {
-    columns,
-    values,
-  };
-}
-export default ArrowAnnotate;
+export default Length;

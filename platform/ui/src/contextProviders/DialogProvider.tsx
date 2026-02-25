@@ -1,12 +1,4 @@
-import React, {
-  useState,
-  createContext,
-  useContext,
-  useCallback,
-  useEffect,
-  useRef,
-  useMemo,
-} from 'react';
+import React, { useState, createContext, useContext, useCallback, useEffect, useRef } from 'react';
 
 import PropTypes from 'prop-types';
 import Draggable from 'react-draggable';
@@ -25,7 +17,7 @@ const DialogContext = createContext(null);
 
 export const useDialog = () => useContext(DialogContext);
 
-const DialogProvider = ({ children, service = null }) => {
+const DialogProvider = ({ children, service }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [dialogs, setDialogs] = useState([]);
   const [lastDialogId, setLastDialogId] = useState(null);
@@ -209,7 +201,7 @@ const DialogProvider = ({ children, service = null }) => {
               isDragging && 'dragging',
               isDraggable && 'draggable'
             )}
-            style={{ zIndex: '999', position: 'absolute' }}
+            style={{ zIndex: '999', position: 'absolute', width: '350px' }}
             onClick={() => _bringToFront(id)}
           >
             <DialogContent
@@ -276,13 +268,8 @@ const DialogProvider = ({ children, service = null }) => {
 
   const validCallback = callback => callback && typeof callback === 'function';
 
-  const contextValue = useMemo(
-    () => ({ create, dismiss, dismissAll, isEmpty }),
-    [create, dismiss, dismissAll, isEmpty]
-  );
-
   return (
-    <DialogContext.Provider value={contextValue}>
+    <DialogContext.Provider value={{ create, dismiss, dismissAll, isEmpty }}>
       {!isEmpty() && (
         <div
           className="absolute h-full w-full"
@@ -311,6 +298,10 @@ export const withDialog = Component => {
       />
     );
   };
+};
+
+DialogProvider.defaultProps = {
+  service: null,
 };
 
 DialogProvider.propTypes = {

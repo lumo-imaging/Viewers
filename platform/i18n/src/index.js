@@ -98,7 +98,8 @@ function initI18n(
           },
         },
         react: {
-          useSuspense: true,
+          useSuspense: false, // TODO: Was seeing weird errors without this
+          wait: true,
           bindI18n: 'languageChanged editorSaved',
         },
       });
@@ -122,7 +123,7 @@ function initI18n(
         },
         detection,
         react: {
-          useSuspense: true,
+          wait: true,
         },
       });
   }

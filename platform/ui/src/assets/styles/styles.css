@@ -1,10 +1,6 @@
 /* CUSTOM OHIF SCROLLBAR */
 .ohif-scrollbar {
   scrollbar-color: #173239 transparent;
-  overflow-y: auto;
-}
-
-.ohif-scrollbar-stable-gutter {
   scrollbar-gutter: stable;
 }
 
@@ -17,7 +13,7 @@
 }
 
 .ohif-scrollbar::-webkit-scrollbar {
-  scrollbar-width: thin;
+  width: 8px;
 }
 
 .ohif-scrollbar::-webkit-scrollbar-track {
@@ -26,13 +22,13 @@
 
 .ohif-scrollbar::-webkit-scrollbar-thumb {
   @apply rounded;
-  @apply bg-secondary-dark;
-  background-color: #041c4a;
+  @apply bg-primary-main;
+  background-color: #173239;
 }
 
 .ohif-scrollbar::-webkit-scrollbar-thumb:window-inactive {
-  @apply bg-secondary-dark;
-  background-color: #041c4a;
+  @apply bg-primary-main;
+  background-color: #173239;
 }
 
 /* INVISIBLE SCROLLBAR */

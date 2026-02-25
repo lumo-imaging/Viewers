@@ -1,7 +1,4 @@
 import hotkeyBindings from './hotkeyBindings';
 import windowLevelPresets from './windowLevelPresets';
-
-export default {
-  hotkeyBindings,
-  windowLevelPresets,
-};
+export { hotkeyBindings, windowLevelPresets };
+export default { hotkeyBindings, windowLevelPresets };

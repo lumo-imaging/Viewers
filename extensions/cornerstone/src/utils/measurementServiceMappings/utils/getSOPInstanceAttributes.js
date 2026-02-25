@@ -7,24 +7,12 @@ import * as cornerstone from '@cornerstonejs/core';
  * @param {string} imageId The image id of the referenced image
  * @returns
  */
-export default function getSOPInstanceAttributes(imageId, displaySetService, annotation) {
+export default function getSOPInstanceAttributes(imageId) {
   if (imageId) {
     return _getUIDFromImageID(imageId);
   }
 
-  const { metadata } = annotation;
-  const { volumeId } = metadata;
-
-  const displaySet = displaySetService.getDisplaySetsBy(displaySet =>
-    volumeId.includes(displaySet.uid)
-  )[0];
-  const { StudyInstanceUID, SeriesInstanceUID } = displaySet;
-
-  return {
-    SOPInstanceUID: undefined,
-    SeriesInstanceUID,
-    StudyInstanceUID,
-  };
+  // Todo: implement for volume viewports and use the referencedSeriesInstanceUID
 }
 
 function _getUIDFromImageID(imageId) {

@@ -18,17 +18,17 @@ const EVENTS = {
  * ROI annotations relevant to the application
  */
 export default class MicroscopyService extends PubSubService {
-  public static REGISTRATION = servicesManager => {
+  public static REGISTRATION = serviceManager => {
     return {
       name: 'microscopyService',
       altName: 'MicroscopyService',
-      create: (props) => {
-        return new MicroscopyService(props);
+      create: ({ configuration = {} }) => {
+        return new MicroscopyService(serviceManager);
       },
     };
   };
 
-  servicesManager: any;
+  serviceManager: any;
 
   managedViewers = new Set();
   roiUids = new Set();
@@ -36,10 +36,9 @@ export default class MicroscopyService extends PubSubService {
   selectedAnnotation = null;
   pendingFocus = false;
 
-  constructor({ servicesManager, extensionManager }) {
+  constructor(serviceManager) {
     super(EVENTS);
-    this.servicesManager = servicesManager;
-    this.peerImport = extensionManager.appConfig.peerImport;
+    this.serviceManager = serviceManager;
     this._onRoiAdded = this._onRoiAdded.bind(this);
     this._onRoiModified = this._onRoiModified.bind(this);
     this._onRoiRemoved = this._onRoiRemoved.bind(this);
@@ -68,10 +67,6 @@ export default class MicroscopyService extends PubSubService {
     Object.keys(this.annotations).forEach(uid => {
       this.removeAnnotation(this.annotations[uid]);
     });
-  }
-
-  public importDicomMicroscopyViewer(): Promise<any> {
-    return this.peerImport("dicom-microscopy-viewer");
   }
 
   /**
@@ -578,10 +573,6 @@ export default class MicroscopyService extends PubSubService {
     this.activeInteractions = interactions;
   }
 
-  getActiveInteractions() {
-    return this.activeInteractions;
-  }
-
   /**
    * Triggers the relabelling process for the given RoiAnnotation instance, by
    * publishing the RELABEL event to notify the subscribers
@@ -632,15 +623,6 @@ export default class MicroscopyService extends PubSubService {
    */
   setROIStyle(uid, styleOptions) {
     this.managedViewers.forEach(mv => mv.setROIStyle(uid, styleOptions));
-  }
-
-  /**
-   * Get all managed viewers
-   *
-   * @returns {Array} managedViewers
-   */
-  getAllManagedViewers() {
-    return Array.from(this.managedViewers);
   }
 }
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 
-import { DatePickerWithRange } from '@ohif/ui-next';
+import DateRange from '../DateRange';
 import InputLabelWrapper from '../InputLabelWrapper';
 
 const InputDateRange = ({
@@ -9,8 +9,8 @@ const InputDateRange = ({
   label,
   isSortable,
   sortDirection,
-  onLabelClick = () => {},
-  value = {},
+  onLabelClick,
+  value,
   onChange,
 }) => {
   const { startDate, endDate } = value;
@@ -26,11 +26,9 @@ const InputDateRange = ({
       isSortable={isSortable}
       sortDirection={sortDirection}
       onLabelClick={onClickHandler}
-      className="xl:min-w-[284px]"
     >
-      <div className="relative xl:max-w-[246px]">
-        <DatePickerWithRange
-          className="mt-2"
+      <div className="relative">
+        <DateRange
           id={id}
           startDate={startDate}
           endDate={endDate}
@@ -39,6 +37,13 @@ const InputDateRange = ({
       </div>
     </InputLabelWrapper>
   );
+};
+
+const noop = () => {};
+
+InputDateRange.defaultProps = {
+  value: {},
+  onLabelClick: noop,
 };
 
 InputDateRange.propTypes = {

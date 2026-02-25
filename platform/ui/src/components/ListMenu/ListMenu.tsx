@@ -2,25 +2,24 @@ import React, { useState } from 'react';
 import classnames from 'classnames';
 import PropTypes from 'prop-types';
 
-const flex = 'flex flex-row justify-between items-center';
-const theme = 'bg-indigo-dark text-white';
-
-const ListMenu = ({ items = [], renderer, onClick = () => {} }) => {
+const ListMenu = ({ items = [], renderer, onClick }) => {
   const [selectedIndex, setSelectedIndex] = useState(null);
 
   const ListItem = ({ item, index, isSelected }) => {
+    const flex = 'flex flex-row justify-between items-center';
+    const theme = 'bg-indigo-dark';
+
     const onClickHandler = () => {
       setSelectedIndex(index);
       onClick({ item, selectedIndex: index });
-      item.onClick?.({ ...item, index, isSelected });
+      if (item.onClick) {
+        item.onClick({ ...item, index, isSelected });
+      }
     };
 
     return (
       <div
-        className={classnames(flex, theme, {
-          'cursor-pointer': !item.disabled,
-          'ohif-disabled': item.disabled,
-        })}
+        className={classnames(flex, theme, 'cursor-pointer')}
         onClick={onClickHandler}
         data-cy={item.id}
       >
@@ -30,10 +29,7 @@ const ListMenu = ({ items = [], renderer, onClick = () => {} }) => {
   };
 
   return (
-    <div
-      className="bg-secondary-dark flex flex-col gap-[4px] overflow-auto rounded-md p-1"
-      style={{ maxHeight: 'calc(100vh - 5rem)' }}
-    >
+    <div className="bg-secondary-dark flex flex-col rounded-md pt-2 pb-2">
       {items.map((item, index) => {
         return (
           <ListItem
@@ -48,10 +44,16 @@ const ListMenu = ({ items = [], renderer, onClick = () => {} }) => {
   );
 };
 
+const noop = () => {};
+
 ListMenu.propTypes = {
   items: PropTypes.array.isRequired,
   renderer: PropTypes.func.isRequired,
   onClick: PropTypes.func,
+};
+
+ListMenu.defaultProps = {
+  onClick: noop,
 };
 
 export default ListMenu;

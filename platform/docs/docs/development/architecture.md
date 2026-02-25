@@ -162,7 +162,7 @@ logic you desire. As the components are presentational, you may swap out
 the viewer. The UI library is here to make development easier and quicker, but
 it is not mandatory for extension components to use.
 
-[Check out our component library!](https://ui.ohif.org/)
+[Check out our component library!](https://react.ohif.org/)
 
 ## Overview of the architecture
 
@@ -198,7 +198,7 @@ new mode as well.
 [viewers-project]: https://github.com/OHIF/Viewers
 [viewer-npm]: https://www.npmjs.com/package/@ohif/app
 [pwa]: https://developers.google.com/web/progressive-web-apps/
-[configuration]: ../configuration/configurationFiles.md
+[configuration]: ../configuration/index.md
 [extensions]: ../platform/extensions/index.md
 [core-github]: https://github.com/OHIF/viewers/platform/core
 [ui-github]: https://github.com/OHIF/Viewers/tree/master/platform/ui

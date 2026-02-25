@@ -1,39 +1,33 @@
 import { Types } from '@ohif/core';
 
-export const VOI_SYNC_GROUP = {
-  type: 'voi',
-  id: 'mpr',
-  source: true,
-  target: true,
-  options: {
-    syncColormap: true,
-  },
-};
-
-export const HYDRATE_SEG_SYNC_GROUP = {
-  type: 'hydrateseg',
-  id: 'sameFORId',
-  source: true,
-  target: true,
-  options: {
-    matchingRules: ['sameFOR'],
-  },
-};
-
 export const mpr: Types.HangingProtocol.Protocol = {
   id: 'mpr',
-  name: 'MPR',
+  name: 'Multi-Planar Reconstruction',
   locked: true,
-  icon: 'layout-advanced-mpr',
-  isPreset: true,
   createdDate: '2021-02-23',
   modifiedDate: '2023-08-15',
   availableTo: {},
   editableBy: {},
+  // Unknown number of priors referenced - so just match any study
   numberOfPriorsReferenced: 0,
   protocolMatchingRules: [],
   imageLoadStrategy: 'nth',
-  callbacks: {},
+  callbacks: {
+    // Switches out of MPR mode when the layout change button is used
+    onLayoutChange: [
+      {
+        commandName: 'toggleHangingProtocol',
+        commandOptions: { protocolId: 'mpr' },
+        context: 'DEFAULT',
+      },
+    ],
+    // Turns off crosshairs when switching out of MPR mode
+    onProtocolExit: [
+      {
+        commandName: 'cleanUpCrosshairs',
+      },
+    ],
+  },
   displaySetSelectors: {
     activeDisplaySet: {
       seriesMatchingRules: [
@@ -90,7 +84,14 @@ export const mpr: Types.HangingProtocol.Protocol = {
             initialImageOptions: {
               preset: 'middle',
             },
-            syncGroups: [VOI_SYNC_GROUP, HYDRATE_SEG_SYNC_GROUP],
+            syncGroups: [
+              {
+                type: 'voi',
+                id: 'mpr',
+                source: true,
+                target: true,
+              },
+            ],
           },
           displaySets: [
             {
@@ -107,7 +108,14 @@ export const mpr: Types.HangingProtocol.Protocol = {
             initialImageOptions: {
               preset: 'middle',
             },
-            syncGroups: [VOI_SYNC_GROUP, HYDRATE_SEG_SYNC_GROUP],
+            syncGroups: [
+              {
+                type: 'voi',
+                id: 'mpr',
+                source: true,
+                target: true,
+              },
+            ],
           },
           displaySets: [
             {
@@ -124,7 +132,14 @@ export const mpr: Types.HangingProtocol.Protocol = {
             initialImageOptions: {
               preset: 'middle',
             },
-            syncGroups: [VOI_SYNC_GROUP, HYDRATE_SEG_SYNC_GROUP],
+            syncGroups: [
+              {
+                type: 'voi',
+                id: 'mpr',
+                source: true,
+                target: true,
+              },
+            ],
           },
           displaySets: [
             {

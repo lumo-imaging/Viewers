@@ -1,5 +1,6 @@
 import * as ContextMenuItemsBuilder from './ContextMenuItemsBuilder';
-import { CommandsManager } from '@ohif/core';
+import ContextMenu from '../../../../platform/ui/src/components/ContextMenu/ContextMenu';
+import { CommandsManager, ServicesManager, Types } from '@ohif/core';
 import { annotation as CsAnnotation } from '@cornerstonejs/tools';
 import { Menu, MenuItem, Point, ContextMenuProps } from './types';
 
@@ -16,16 +17,16 @@ import { Menu, MenuItem, Point, ContextMenuProps } from './types';
  */
 export default class ContextMenuController {
   commandsManager: CommandsManager;
-  services: AppTypes.Services;
+  services: Types.Services;
   menuItems: Menu[] | MenuItem[];
 
-  constructor(servicesManager: AppTypes.ServicesManager, commandsManager: CommandsManager) {
-    this.services = servicesManager.services;
+  constructor(servicesManager: ServicesManager, commandsManager: CommandsManager) {
+    this.services = servicesManager.services as Obj;
     this.commandsManager = commandsManager;
   }
 
   closeContextMenu() {
-    this.services.uiDialogService.hide('context-menu');
+    this.services.uiDialogService.dismiss({ id: 'context-menu' });
   }
 
   /**
@@ -46,24 +47,20 @@ export default class ContextMenuController {
     }
 
     const { event, subMenu, menuId, menus, selectorProps } = contextMenuProps;
-    if (!menus) {
-      console.warn('No menus found for', menuId);
+
+    const annotationManager = CsAnnotation.state.getAnnotationManager();
+    const { locking } = CsAnnotation;
+    const targetAnnotationId = selectorProps?.nearbyToolData?.annotationUID as string;
+    const isLocked = locking.isAnnotationLocked(
+      annotationManager.getAnnotation(targetAnnotationId)
+    );
+
+    if (isLocked) {
+      console.warn('Annotation is locked.');
       return;
     }
 
-    const { locking, visibility } = CsAnnotation;
-    const targetAnnotationId = selectorProps?.nearbyToolData?.annotationUID as string;
-
-    if (targetAnnotationId) {
-      const isLocked = locking.isAnnotationLocked(targetAnnotationId);
-      const isVisible = visibility.isAnnotationVisible(targetAnnotationId);
-
-      if (isLocked || !isVisible) {
-        console.warn(`Annotation is ${isLocked ? 'locked' : 'not visible'}.`);
-        return;
-      }
-    }
-
+    console.log('Getting items from', menus);
     const items = ContextMenuItemsBuilder.getMenuItems(
       selectorProps || contextMenuProps,
       event,
@@ -71,34 +68,34 @@ export default class ContextMenuController {
       menuId
     );
 
-    if (!items) {
-      return;
-    }
-
-    const ContextMenu = this.services.customizationService.getCustomization('ui.contextMenu');
-
-    this.services.uiDialogService.hide('context-menu');
-    this.services.uiDialogService.show({
+    this.services.uiDialogService.dismiss({ id: 'context-menu' });
+    this.services.uiDialogService.create({
       id: 'context-menu',
+      isDraggable: false,
+      preservePosition: false,
+      preventCutOf: true,
       defaultPosition: ContextMenuController._getDefaultPosition(
         defaultPointsPosition,
-        event?.detail || event,
+        event?.detail,
         viewportElement
       ),
+      event,
       content: ContextMenu,
-      shouldCloseOnEsc: true,
-      shouldCloseOnOverlayClick: true,
-      unstyled: true,
+
+      // This naming is part of the uiDialogService convention
+      // Clicking outside simply closes the dialog box.
+      onClickOutside: () => this.services.uiDialogService.dismiss({ id: 'context-menu' }),
+
       contentProps: {
         items,
         selectorProps,
         menus,
         event,
         subMenu,
-        eventData: event?.detail || event,
+        eventData: event?.detail,
 
         onClose: () => {
-          this.services.uiDialogService.hide('context-menu');
+          this.services.uiDialogService.dismiss({ id: 'context-menu' });
         },
 
         /**
@@ -142,8 +139,8 @@ export default class ContextMenuController {
   };
 
   static _getEventDefaultPosition = eventDetail => ({
-    x: eventDetail?.currentPoints?.client[0] ?? eventDetail?.pageX,
-    y: eventDetail?.currentPoints?.client[1] ?? eventDetail?.pageY,
+    x: eventDetail && eventDetail.currentPoints.client[0],
+    y: eventDetail && eventDetail.currentPoints.client[1],
   });
 
   static _getElementDefaultPosition = element => {

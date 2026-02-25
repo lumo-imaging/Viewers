@@ -2,7 +2,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import classnames from 'classnames';
 
-const Table = ({ children, className = '', fullWidth = true, style = {} }) => {
+const Table = ({ children, className, fullWidth, style }) => {
   const classes = {
     base: 'text-lg text-white',
     fullWidth: {
@@ -19,6 +19,12 @@ const Table = ({ children, className = '', fullWidth = true, style = {} }) => {
       {children}
     </div>
   );
+};
+
+Table.defaultProps = {
+  className: '',
+  fullWidth: true,
+  style: {},
 };
 
 Table.propTypes = {

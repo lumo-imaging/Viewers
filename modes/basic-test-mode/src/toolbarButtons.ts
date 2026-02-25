@@ -1,10 +1,13 @@
 // TODO: torn, can either bake this here; or have to create a whole new button type
 // Only ways that you can pass in a custom React component for render :l
+import {
+  // ExpandableToolbarButton,
+  // ListMenu,
+  WindowLevelMenuItem,
+} from '@ohif/ui';
+import { ToolbarService, defaults } from '@ohif/core';
 import type { Button } from '@ohif/core/types';
-import { EVENTS } from '@cornerstonejs/core';
-import { ViewportGridService } from '@ohif/core';
 
-import { defaults } from '@ohif/core';
 const { windowLevelPresets } = defaults;
 
 /**
@@ -15,493 +18,400 @@ const { windowLevelPresets } = defaults;
  */
 function _createWwwcPreset(preset, title, subtitle) {
   return {
-    id: title,
-    uiType: 'ohif.toolButton',
+    id: preset.toString(),
+    title,
+    subtitle,
+    type: 'action',
+    commands: [
+      {
+        commandName: 'setWindowLevel',
+        commandOptions: {
+          ...windowLevelPresets[preset],
+        },
+        context: 'CORNERSTONE',
+      },
+    ],
+  };
+}
+
+const toolbarButtons: Button[] = [
+  // Measurement
+  {
+    id: 'MeasurementTools',
+    type: 'ohif.splitButton',
     props: {
-      title,
-      subtitle,
+      groupId: 'MeasurementTools',
+      isRadio: true, // ?
+      // Switch?
+      primary: ToolbarService._createToolButton(
+        'Length',
+        'tool-length',
+        'Length',
+        [
+          {
+            commandName: 'setToolActive',
+            commandOptions: {
+              toolName: 'Length',
+            },
+            context: 'CORNERSTONE',
+          },
+          {
+            commandName: 'setToolActive',
+            commandOptions: {
+              toolName: 'SRLength',
+              toolGroupId: 'SRToolGroup',
+            },
+            // we can use the setToolActive command for this from Cornerstone commandsModule
+            context: 'CORNERSTONE',
+          },
+        ],
+        'Length'
+      ),
+      secondary: {
+        icon: 'chevron-down',
+        label: '',
+        isActive: true,
+        tooltip: 'More Measure Tools',
+      },
+      items: [
+        ToolbarService._createToolButton(
+          'Length',
+          'tool-length',
+          'Length',
+          [
+            {
+              commandName: 'setToolActive',
+              commandOptions: {
+                toolName: 'Length',
+              },
+              context: 'CORNERSTONE',
+            },
+            {
+              commandName: 'setToolActive',
+              commandOptions: {
+                toolName: 'SRLength',
+                toolGroupId: 'SRToolGroup',
+              },
+              // we can use the setToolActive command for this from Cornerstone commandsModule
+              context: 'CORNERSTONE',
+            },
+          ],
+          'Length Tool'
+        ),
+        ToolbarService._createToolButton(
+          'Bidirectional',
+          'tool-bidirectional',
+          'Bidirectional',
+          [
+            {
+              commandName: 'setToolActive',
+              commandOptions: {
+                toolName: 'Bidirectional',
+              },
+              context: 'CORNERSTONE',
+            },
+            {
+              commandName: 'setToolActive',
+              commandOptions: {
+                toolName: 'SRBidirectional',
+                toolGroupId: 'SRToolGroup',
+              },
+              context: 'CORNERSTONE',
+            },
+          ],
+          'Bidirectional Tool'
+        ),
+        ToolbarService._createToolButton(
+          'ArrowAnnotate',
+          'tool-annotate',
+          'Annotation',
+          [
+            {
+              commandName: 'setToolActive',
+              commandOptions: {
+                toolName: 'ArrowAnnotate',
+              },
+              context: 'CORNERSTONE',
+            },
+            {
+              commandName: 'setToolActive',
+              commandOptions: {
+                toolName: 'SRArrowAnnotate',
+                toolGroupId: 'SRToolGroup',
+              },
+              context: 'CORNERSTONE',
+            },
+          ],
+          'Arrow Annotate'
+        ),
+        ToolbarService._createToolButton(
+          'EllipticalROI',
+          'tool-elipse',
+          'Ellipse',
+          [
+            {
+              commandName: 'setToolActive',
+              commandOptions: {
+                toolName: 'EllipticalROI',
+              },
+              context: 'CORNERSTONE',
+            },
+            {
+              commandName: 'setToolActive',
+              commandOptions: {
+                toolName: 'SREllipticalROI',
+                toolGroupId: 'SRToolGroup',
+              },
+              context: 'CORNERSTONE',
+            },
+          ],
+          'Ellipse Tool'
+        ),
+        ToolbarService._createToolButton(
+          'CircleROI',
+          'tool-circle',
+          'Circle',
+          [
+            {
+              commandName: 'setToolActive',
+              commandOptions: {
+                toolName: 'CircleROI',
+              },
+              context: 'CORNERSTONE',
+            },
+            {
+              commandName: 'setToolActive',
+              commandOptions: {
+                toolName: 'SRCircleROI',
+                toolGroupId: 'SRToolGroup',
+              },
+              context: 'CORNERSTONE',
+            },
+          ],
+          'Circle Tool'
+        ),
+      ],
+    },
+  },
+  // Zoom..
+  {
+    id: 'Zoom',
+    type: 'ohif.radioGroup',
+    props: {
+      type: 'tool',
+      icon: 'tool-zoom',
+      label: 'Zoom',
       commands: [
         {
-          commandName: 'setWindowLevel',
+          commandName: 'setToolActive',
           commandOptions: {
-            ...windowLevelPresets[preset],
+            toolName: 'Zoom',
           },
           context: 'CORNERSTONE',
         },
       ],
     },
-  };
-}
-
-export const setToolActiveToolbar = {
-  commandName: 'setToolActiveToolbar',
-  commandOptions: {
-    toolGroupIds: ['default', 'mpr', 'SRToolGroup'],
   },
-};
-
-const ReferenceLinesListeners = [
-  {
-    commandName: 'setViewportForToolConfiguration',
-    commandOptions: {
-      toolName: 'ReferenceLines',
-    },
-  },
-];
-
-const toolbarButtons: Button[] = [
-  {
-    id: 'MeasurementTools',
-    uiType: 'ohif.toolButtonList',
-    props: {
-      buttonSection: 'measurementSection',
-      groupId: 'MeasurementTools',
-    },
-  },
-  {
-    id: 'MoreTools',
-    uiType: 'ohif.toolButtonList',
-    props: {
-      buttonSection: 'moreToolsSection',
-      groupId: 'MoreTools',
-    },
-  },
-  {
-    id: 'WindowLevelGroup',
-    uiType: 'ohif.toolButtonList',
-    props: {
-      groupId: 'WindowLevelGroup',
-      buttonSection: 'windowLevelSection',
-    },
-  },
-
-  // tool defs
-  _createWwwcPreset(1, 'Soft tissue', '400 / 40'),
-  _createWwwcPreset(2, 'Lung', '1500 / -600'),
-  _createWwwcPreset(3, 'Liver', '150 / 90'),
-  _createWwwcPreset(4, 'Bone', '2500 / 480'),
-  _createWwwcPreset(5, 'Brain', '80 / 40'),
+  // Window Level + Presets...
   {
     id: 'WindowLevel',
-    uiType: 'ohif.toolButton',
+    type: 'ohif.splitButton',
     props: {
-      icon: 'tool-window-level',
-      label: 'Window Level',
-      tooltip: 'Window Level',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
+      groupId: 'WindowLevel',
+      primary: ToolbarService._createToolButton(
+        'WindowLevel',
+        'tool-window-level',
+        'Window Level',
+        [
+          {
+            commandName: 'setToolActive',
+            commandOptions: {
+              toolName: 'WindowLevel',
+            },
+            context: 'CORNERSTONE',
+          },
+        ],
+        'Window Level'
+      ),
+      secondary: {
+        icon: 'chevron-down',
+        label: 'W/L Manual',
+        isActive: true,
+        tooltip: 'W/L Presets',
+      },
+      isAction: true, // ?
+      renderer: WindowLevelMenuItem,
+      items: [
+        _createWwwcPreset(1, 'Soft tissue', '400 / 40'),
+        _createWwwcPreset(2, 'Lung', '1500 / -600'),
+        _createWwwcPreset(3, 'Liver', '150 / 90'),
+        _createWwwcPreset(4, 'Bone', '2500 / 480'),
+        _createWwwcPreset(5, 'Brain', '80 / 40'),
+      ],
     },
   },
-  {
-    id: 'Length',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-length',
-      label: 'Length',
-      tooltip: 'Length Tool',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'Bidirectional',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-bidirectional',
-      label: 'Bidirectional',
-      tooltip: 'Bidirectional Tool',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'ArrowAnnotate',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-annotate',
-      label: 'Annotation',
-      tooltip: 'Arrow Annotate',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'EllipticalROI',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-ellipse',
-      label: 'Ellipse',
-      tooltip: 'Ellipse ROI',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'CircleROI',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-circle',
-      label: 'Circle',
-      tooltip: 'Circle Tool',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'PlanarFreehandROI',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'icon-tool-freehand-roi',
-      label: 'Freehand ROI',
-      tooltip: 'Freehand ROI',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'SplineROI',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'icon-tool-spline-roi',
-      label: 'Spline ROI',
-      tooltip: 'Spline ROI',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'LivewireContour',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'icon-tool-livewire',
-      label: 'Livewire tool',
-      tooltip: 'Livewire tool',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'Zoom',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-zoom',
-      label: 'Zoom',
-      tooltip: 'Zoom',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
+  // Pan...
   {
     id: 'Pan',
-    uiType: 'ohif.toolButton',
+    type: 'ohif.radioGroup',
     props: {
       type: 'tool',
       icon: 'tool-move',
       label: 'Pan',
-      tooltip: 'Pan',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'MPR',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'icon-mpr',
-      label: 'MPR',
-      tooltip: 'MPR',
-      commands: {
-        commandName: 'toggleHangingProtocol',
-        commandOptions: {
-          protocolId: 'mpr',
+      commands: [
+        {
+          commandName: 'setToolActive',
+          commandOptions: {
+            toolName: 'Pan',
+          },
+          context: 'CORNERSTONE',
         },
-      },
-      evaluate: 'evaluate.displaySetIsReconstructable',
-    },
-  },
-  {
-    id: 'TrackBallRotate',
-    uiType: 'ohif.toolButton',
-    props: {
-      type: 'tool',
-      icon: 'tool-3d-rotate',
-      label: '3D Rotate',
-      tooltip: '3D Rotate',
-      commands: setToolActiveToolbar,
+      ],
     },
   },
   {
     id: 'Capture',
-    uiType: 'ohif.toolButton',
+    type: 'ohif.action',
     props: {
       icon: 'tool-capture',
       label: 'Capture',
-      tooltip: 'Capture',
-      commands: 'showDownloadViewportModal',
-      evaluate: [
-        'evaluate.action',
+      type: 'action',
+      commands: [
         {
-          name: 'evaluate.viewport.supported',
-          unsupportedViewportTypes: ['video', 'wholeSlide'],
+          commandName: 'showDownloadViewportModal',
+          commandOptions: {},
+          context: 'CORNERSTONE',
         },
       ],
     },
   },
   {
     id: 'Layout',
-    uiType: 'ohif.layoutSelector',
+    type: 'ohif.splitButton',
     props: {
-      rows: 3,
-      columns: 4,
-      evaluate: 'evaluate.action',
-      commands: 'setViewportGridLayout',
-    },
-  },
-  {
-    id: 'Crosshairs',
-    uiType: 'ohif.toolButton',
-    props: {
-      type: 'tool',
-      icon: 'tool-crosshair',
-      label: 'Crosshairs',
-      tooltip: 'Crosshairs',
-      commands: {
-        commandName: 'setToolActiveToolbar',
-        commandOptions: {
-          toolGroupIds: ['mpr'],
+      groupId: 'LayoutTools',
+      isRadio: false,
+      primary: {
+        id: 'Layout',
+        type: 'action',
+        uiType: 'ohif.layoutSelector',
+        icon: 'tool-layout',
+        label: 'Grid Layout',
+        props: {
+          rows: 4,
+          columns: 4,
+          commands: [
+            {
+              commandName: 'setLayout',
+              commandOptions: {},
+              context: 'CORNERSTONE',
+            },
+          ],
         },
       },
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-
-  {
-    id: 'Reset',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-reset',
-      label: 'Reset View',
-      tooltip: 'Reset View',
-      commands: 'resetViewport',
-      evaluate: 'evaluate.action',
-    },
-  },
-  {
-    id: 'rotate-right',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-rotate-right',
-      label: 'Rotate Right',
-      tooltip: 'Rotate +90',
-      commands: 'rotateViewportCW',
-      evaluate: 'evaluate.action',
-    },
-  },
-  {
-    id: 'flipHorizontal',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-flip-horizontal',
-      label: 'Flip Horizontal',
-      tooltip: 'Flip Horizontally',
-      commands: 'flipViewportHorizontal',
-      evaluate: 'evaluate.viewportProperties.toggle',
-    },
-  },
-  {
-    id: 'ImageSliceSync',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'link',
-      label: 'Image Slice Sync',
-      tooltip: 'Enable position synchronization on stack viewports',
-      commands: {
-        commandName: 'toggleSynchronizer',
-        commandOptions: {
-          type: 'imageSlice',
-        },
+      secondary: {
+        icon: 'chevron-down',
+        label: '',
+        isActive: true,
+        tooltip: 'Hanging Protocols',
       },
-      listeners: {
-        [EVENTS.VIEWPORT_NEW_IMAGE_SET]: {
-          commandName: 'toggleImageSliceSync',
-          commandOptions: { toggledState: true },
-        },
-      },
-      evaluate: 'evaluate.cornerstone.synchronizer',
-    },
-  },
-  {
-    id: 'ReferenceLines',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-referenceLines',
-      label: 'Reference Lines',
-      tooltip: 'Show Reference Lines',
-      commands: 'toggleEnabledDisabledToolbar',
-      listeners: {
-        [ViewportGridService.EVENTS.ACTIVE_VIEWPORT_ID_CHANGED]: ReferenceLinesListeners,
-        [ViewportGridService.EVENTS.VIEWPORTS_READY]: ReferenceLinesListeners,
-      },
-      evaluate: 'evaluate.cornerstoneTool.toggle',
-    },
-  },
-  {
-    id: 'ImageOverlayViewer',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'toggle-dicom-overlay',
-      label: 'Image Overlay',
-      tooltip: 'Toggle Image Overlay',
-      commands: 'toggleEnabledDisabledToolbar',
-      evaluate: 'evaluate.cornerstoneTool.toggle',
-    },
-  },
-  {
-    id: 'StackScroll',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-stack-scroll',
-      label: 'Stack Scroll',
-      tooltip: 'Stack Scroll',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'invert',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-invert',
-      label: 'Invert',
-      tooltip: 'Invert Colors',
-      commands: 'invertViewport',
-      evaluate: 'evaluate.viewportProperties.toggle',
-    },
-  },
-  {
-    id: 'Probe',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-probe',
-      label: 'Probe',
-      tooltip: 'Probe',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'Cine',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-cine',
-      label: 'Cine',
-      tooltip: 'Cine',
-      commands: 'toggleCine',
-      evaluate: 'evaluate.cine',
-    },
-  },
-  {
-    id: 'Angle',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-angle',
-      label: 'Angle',
-      tooltip: 'Angle',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'CobbAngle',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'icon-tool-cobb-angle',
-      label: 'Cobb Angle',
-      tooltip: 'Cobb Angle',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'Magnify',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-magnify',
-      label: 'Zoom-in',
-      tooltip: 'Zoom-in',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'RectangleROI',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-rectangle',
-      label: 'Rectangle',
-      tooltip: 'Rectangle',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'CalibrationLine',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'tool-calibration',
-      label: 'Calibration',
-      tooltip: 'Calibration Line',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
-    },
-  },
-  {
-    id: 'TagBrowser',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'dicom-tag-browser',
-      label: 'Dicom Tag Browser',
-      tooltip: 'Dicom Tag Browser',
-      commands: 'openDICOMTagViewer',
-    },
-  },
-  {
-    id: 'AdvancedMagnify',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'icon-tool-loupe',
-      label: 'Magnify Probe',
-      tooltip: 'Magnify Probe',
-      commands: 'toggleActiveDisabledToolbar',
-      evaluate: 'evaluate.cornerstoneTool.toggle.ifStrictlyDisabled',
-    },
-  },
-  {
-    id: 'UltrasoundDirectionalTool',
-    uiType: 'ohif.toolButton',
-    props: {
-      icon: 'icon-tool-ultrasound-bidirectional',
-      label: 'Ultrasound Directional',
-      tooltip: 'Ultrasound Directional',
-      commands: setToolActiveToolbar,
-      evaluate: [
-        'evaluate.cornerstoneTool',
+      items: [
         {
-          name: 'evaluate.modality.supported',
-          supportedModalities: ['US'],
+          id: '2x2',
+          type: 'action',
+          label: '2x2',
+          commands: [
+            {
+              commandName: 'setHangingProtocol',
+              commandOptions: {
+                protocolId: '@ohif/mnGrid',
+                stageId: '2x2',
+              },
+              context: 'DEFAULT',
+            },
+          ],
+        },
+        {
+          id: '3x1',
+          type: 'action',
+          label: '3x1',
+          commands: [
+            {
+              commandName: 'setHangingProtocol',
+              commandOptions: {
+                protocolId: '@ohif/mnGrid',
+                stageId: '3x1',
+              },
+              context: 'DEFAULT',
+            },
+          ],
+        },
+        {
+          id: '2x1',
+          type: 'action',
+          label: '2x1',
+          commands: [
+            {
+              commandName: 'setHangingProtocol',
+              commandOptions: {
+                protocolId: '@ohif/mnGrid',
+                stageId: '2x1',
+              },
+              context: 'DEFAULT',
+            },
+          ],
+        },
+        {
+          id: '1x1',
+          type: 'action',
+          label: '1x1',
+          commands: [
+            {
+              commandName: 'setHangingProtocol',
+              commandOptions: {
+                protocolId: '@ohif/mnGrid',
+                stageId: '1x1',
+              },
+              context: 'DEFAULT',
+            },
+          ],
         },
       ],
     },
   },
   {
-    id: 'WindowLevelRegion',
-    uiType: 'ohif.toolButton',
+    id: 'MPR',
+    type: 'ohif.action',
     props: {
-      icon: 'icon-tool-window-region',
-      label: 'Window Level Region',
-      tooltip: 'Window Level Region',
-      commands: setToolActiveToolbar,
-      evaluate: 'evaluate.cornerstoneTool',
+      type: 'toggle',
+      icon: 'icon-mpr',
+      label: 'MPR',
+      commands: [
+        {
+          commandName: 'toggleHangingProtocol',
+          commandOptions: {
+            protocolId: 'mpr',
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: 'Crosshairs',
+    type: 'ohif.radioGroup',
+    props: {
+      type: 'tool',
+      icon: 'tool-crosshair',
+      label: 'Crosshairs',
+      commands: [
+        {
+          commandName: 'setToolActive',
+          commandOptions: {
+            toolGroupId: 'mpr',
+            toolName: 'Crosshairs',
+          },
+        },
+      ],
     },
   },
 ];

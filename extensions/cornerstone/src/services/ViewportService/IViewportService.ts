@@ -1,14 +1,13 @@
 import { Types } from '@cornerstonejs/core';
-import { StackViewportData, VolumeViewportData } from '../../types/CornerstoneCacheService';
-import { DisplaySetOptions, PublicViewportOptions } from './Viewport';
-import { Presentations } from '../../types/Presentation';
+import { StackData, VolumeData } from '../../types/CornerstoneCacheService';
+import { DisplaySetOptions, PublicViewportOptions, ViewportOptions } from './Viewport';
 
 /**
  * Handles cornerstone viewport logic including enabling, disabling, and
  * updating the viewport.
  */
 export interface IViewportService {
-  servicesManager: AppTypes.ServicesManager;
+  servicesManager: unknown;
   hangingProtocolService: unknown;
   renderingEngine: unknown;
   viewportGridResizeObserver: unknown;
@@ -37,7 +36,7 @@ export interface IViewportService {
    * the element for resizing events
    * @param {*} elementRef
    */
-  resize(isGridResize: boolean): void;
+  resize(element: HTMLDivElement): void;
   /**
    * Removes the viewport from cornerstone, and destroys the rendering engine
    */
@@ -56,10 +55,8 @@ export interface IViewportService {
    * @returns
    */
   setViewportData(
-    viewportId: string,
-    viewportData: StackViewportData | VolumeViewportData,
+    viewportData: StackData | VolumeData,
     publicViewportOptions: PublicViewportOptions,
-    publicDisplaySetOptions: DisplaySetOptions[],
-    presentations?: Presentations
+    publicDisplaySetOptions: DisplaySetOptions[]
   ): void;
 }

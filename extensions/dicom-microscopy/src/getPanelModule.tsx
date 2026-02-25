@@ -1,6 +1,6 @@
 import React from 'react';
-import type { Types } from '@ohif/core';
-import { useViewportGrid } from '@ohif/ui-next';
+import { ServicesManager, CommandsManager, ExtensionManager } from '@ohif/core';
+import { useViewportGrid } from '@ohif/ui';
 import MicroscopyPanel from './components/MicroscopyPanel/MicroscopyPanel';
 
 // TODO:
@@ -12,8 +12,12 @@ export default function getPanelModule({
   commandsManager,
   extensionManager,
   servicesManager,
-}: Types.Extensions.ExtensionParams) {
-  const wrappedMeasurementPanel = ({}) => {
+}: {
+  servicesManager: ServicesManager;
+  commandsManager: CommandsManager;
+  extensionManager: ExtensionManager;
+}) {
+  const wrappedMeasurementPanel = () => {
     const [{ activeViewportId, viewports }] = useViewportGrid();
 
     return (

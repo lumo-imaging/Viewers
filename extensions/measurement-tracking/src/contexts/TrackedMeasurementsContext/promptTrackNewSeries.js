@@ -1,4 +1,4 @@
-import { measurementTrackingMode } from './promptBeginTracking';
+import { ButtonEnums } from '@ohif/ui';
 
 const RESPONSE = {
   NO_NEVER: -1,
@@ -10,22 +10,15 @@ const RESPONSE = {
 };
 
 function promptTrackNewSeries({ servicesManager, extensionManager }, ctx, evt) {
-  const { UIViewportDialogService, customizationService } = servicesManager.services;
-  // When the state change happens after a promise, the state machine sends the retult in evt.data;
-  // In case of direct transition to the state, the state machine sends the data in evt;
-  const { viewportId, StudyInstanceUID, SeriesInstanceUID } = evt.data || evt;
+  const { UIViewportDialogService } = servicesManager.services;
+  const { viewportId, StudyInstanceUID, SeriesInstanceUID } = evt;
 
   return new Promise(async function (resolve, reject) {
-    const appConfig = extensionManager._appConfig;
-
-    const showPrompt = appConfig?.measurementTrackingMode === measurementTrackingMode.STANDARD;
-    let promptResult = showPrompt
-      ? await _askShouldAddMeasurements(UIViewportDialogService, customizationService, viewportId)
-      : RESPONSE.ADD_SERIES;
+    let promptResult = await _askShouldAddMeasurements(UIViewportDialogService, viewportId);
 
     if (promptResult === RESPONSE.CREATE_REPORT) {
       promptResult = ctx.isDirty
-        ? await _askSaveDiscardOrCancel(UIViewportDialogService, customizationService, viewportId)
+        ? await _askSaveDiscardOrCancel(UIViewportDialogService, viewportId)
         : RESPONSE.SET_STUDY_AND_SERIES;
     }
 
@@ -39,24 +32,22 @@ function promptTrackNewSeries({ servicesManager, extensionManager }, ctx, evt) {
   });
 }
 
-function _askShouldAddMeasurements(uiViewportDialogService, customizationService, viewportId) {
+function _askShouldAddMeasurements(uiViewportDialogService, viewportId) {
   return new Promise(function (resolve, reject) {
-    const message = customizationService.getCustomization(
-      'viewportNotification.trackNewSeriesMessage'
-    );
+    const message = 'Do you want to add this measurement to the existing report?';
     const actions = [
       {
-        type: 'secondary',
+        type: ButtonEnums.type.secondary,
         text: 'Cancel',
         value: RESPONSE.CANCEL,
       },
       {
-        type: 'primary',
+        type: ButtonEnums.type.primary,
         text: 'Create new report',
         value: RESPONSE.CREATE_REPORT,
       },
       {
-        type: 'primary',
+        type: ButtonEnums.type.primary,
         text: 'Add to existing report',
         value: RESPONSE.ADD_SERIES,
       },
@@ -80,14 +71,12 @@ function _askShouldAddMeasurements(uiViewportDialogService, customizationService
   });
 }
 
-function _askSaveDiscardOrCancel(UIViewportDialogService, customizationService, viewportId) {
+function _askSaveDiscardOrCancel(UIViewportDialogService, viewportId) {
   return new Promise(function (resolve, reject) {
-    const message = customizationService.getCustomization(
-      'viewportNotification.discardSeriesMessage'
-    );
-
+    const message =
+      'You have existing tracked measurements. What would you like to do with your existing tracked measurements?';
     const actions = [
-      { type: 'secondary', text: 'Cancel', value: RESPONSE.CANCEL },
+      { type: 'cancel', text: 'Cancel', value: RESPONSE.CANCEL },
       {
         type: 'secondary',
         text: 'Save',

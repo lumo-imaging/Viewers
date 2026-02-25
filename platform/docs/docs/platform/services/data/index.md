@@ -19,7 +19,8 @@ We maintain the following non-ui Services:
 - [Hanging Protocol Service](../data/HangingProtocolService.md)
 - [Toolbar Service](./ToolbarService.md)
 - [Measurement Service](../data/MeasurementService.md)
-- [Customization Service](./../customization-service/customizationService.md)
+- [Customization Service](./../ui/customization-service.md)
+- [State Sync Service](../data/StateSyncService.md)
 - [Panel Service](../data/PanelService.md)
 
 ## Service Architecture
@@ -27,7 +28,7 @@ We maintain the following non-ui Services:
 ![services-data](../../../assets/img/services-data.png)
 
 > We have explained services and how to create a custom service in the
-> [`ServicesManager`](../../managers/service.md) section of the docs
+> [`ServiceManager`](../../managers/service.md) section of the docs
 
 To recap: The simplest service return a new object that has a `name` property,
 and `Create` method which instantiate the service class. The "Factory Function"
@@ -38,11 +39,11 @@ different for UI Services).
 // extensions/customExtension/src/services/backEndService/index.js
 import backEndService from './backEndService';
 
-export default function WrappedBackEndService(servicesManager) {
+export default function WrappedBackEndService(serviceManager) {
   return {
     name: 'myService',
     create: ({ configuration = {} }) => {
-      return new backEndService(servicesManager);
+      return new backEndService(serviceManager);
     },
   };
 }

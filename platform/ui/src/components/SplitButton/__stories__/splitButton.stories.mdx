@@ -2,7 +2,6 @@ import SplitButton from '../SplitButton';
 
 import { ArgsTable, Story, Canvas, Meta } from '@storybook/addon-docs';
 import { createComponentTemplate } from '../../../storybook/functions/create-component-story';
-import ToolbarButton from '../../ToolbarButton';
 
 export const argTypes = {
   component: SplitButton,
@@ -31,7 +30,7 @@ export const SplitButtonTemplate = args => (
 
 ## Overview
 
-SplitButton is a component that renders the SplitButtons
+SplitButton is a component that renders the SplitButtons.
 
 <Canvas>
   <Story
@@ -64,7 +63,6 @@ SplitButton is a component that renders the SplitButtons
           tooltip: 'Bidirectional',
         },
       ],
-      Component: ToolbarButton,
     }}
   >
     {SplitButtonTemplate.bind({})}

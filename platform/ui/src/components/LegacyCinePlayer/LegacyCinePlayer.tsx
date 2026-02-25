@@ -3,18 +3,19 @@ import PropTypes from 'prop-types';
 import debounce from 'lodash.debounce';
 
 import IconButton from '../IconButton';
-import { Icons } from '@ohif/ui-next';
+import Icon from '../Icon';
+
 import './LegacyCinePlayerCustomInputRange.css';
 
 const LegacyCinePlayer = ({
-  isPlaying = false,
-  minFrameRate = 1,
-  maxFrameRate = 90,
-  stepFrameRate = 1,
-  frameRate: defaultFrameRate = 24,
-  onFrameRateChange = () => {},
-  onPlayPauseChange = () => {},
-  onClose = () => {},
+  isPlaying,
+  minFrameRate,
+  maxFrameRate,
+  stepFrameRate,
+  frameRate: defaultFrameRate,
+  onFrameRateChange,
+  onPlayPauseChange,
+  onClose,
 }) => {
   const [frameRate, setFrameRate] = useState(defaultFrameRate);
   const debouncedSetFrameRate = debounce(onFrameRateChange, 300);
@@ -65,10 +66,23 @@ const LegacyCinePlayer = ({
         className="text-primary-active border-primary-active mr-3 rounded-full border"
         onClick={onClose}
       >
-        <Icons.Close />
+        <Icon name="close" />
       </IconButton>
     </div>
   );
+};
+
+const noop = () => {};
+
+LegacyCinePlayer.defaultProps = {
+  isPlaying: false,
+  minFrameRate: 1,
+  maxFrameRate: 90,
+  stepFrameRate: 1,
+  frameRate: 24,
+  onPlayPauseChange: noop,
+  onFrameRateChange: noop,
+  onClose: noop,
 };
 
 LegacyCinePlayer.propTypes = {

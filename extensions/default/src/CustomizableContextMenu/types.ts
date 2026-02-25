@@ -45,11 +45,10 @@ export type UIMenuItem = {
  */
 export interface MenuItem {
   id?: string;
-  /**
-   * The customization type is used to apply preset values to this item
+  /** The customization type is used to apply preset values to this item
    * when registered with the customization service.
    */
-  inheritsFrom?: string;
+  customizationType?: string;
 
   // The label is the value to show in the menu for this item
   label?: string;
@@ -92,7 +91,7 @@ export interface Menu {
   /** The customization type is used to apply preset values to this item
    * when registered with the customization service.
    */
-  inheritsFrom?: string;
+  customizationType?: string;
 
   // Choose whether this menu applies.
   selector?: Types.Predicate;

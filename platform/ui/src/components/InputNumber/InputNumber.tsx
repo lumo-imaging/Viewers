@@ -1,11 +1,9 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import IconButton from '../IconButton';
+import Icon from '../Icon';
 import './InputNumber.css';
 import Label from '../Label';
 import getMaxDigits from '../../utils/getMaxDigits';
-import { Icons } from '@ohif/ui-next';
-const arrowHorizontalClassName =
-  'cursor-pointer text-primary-active active:text-primary-light hover:opacity-70 w-4 flex items-center justify-center';
 
 /**
  *  React Number Input component'
@@ -18,7 +16,6 @@ const arrowHorizontalClassName =
 
 const sizesClasses = {
   sm: 'w-[45px] h-[28px]',
-  md: 'w-[58px] h-[28px]',
   lg: 'w-[206px] h-[35px]',
 };
 
@@ -28,16 +25,11 @@ const InputNumber: React.FC<{
   minValue?: number;
   maxValue?: number;
   step?: number;
-  size?: 'sm' | 'lg' | 'md';
+  size?: 'sm' | 'lg';
   className?: string;
   labelClassName?: string;
   label?: string;
   showAdjustmentArrows?: boolean;
-  arrowsDirection: 'vertical' | 'horizontal';
-  labelPosition?: 'left' | 'bottom' | 'right' | 'top';
-  inputClassName?: string;
-  sizeClassName?: string;
-  inputContainerClassName?: string;
 }> = ({
   value,
   onChange,
@@ -46,23 +38,18 @@ const InputNumber: React.FC<{
   size = 'sm',
   minValue = 0,
   maxValue = 100,
-  labelClassName = 'text-aqua-pale text-[11px] mx-auto',
+  labelClassName,
   label,
   showAdjustmentArrows = true,
-  arrowsDirection = 'vertical',
-  labelPosition = 'left',
-  inputClassName = 'text-white bg-primary-dark text-[14px]',
-  sizeClassName,
-  inputContainerClassName = 'bg-primary-dark border-secondary-light border rounded-[4px]',
 }) => {
   const [numberValue, setNumberValue] = useState(value);
   const [isFocused, setIsFocused] = useState(false);
 
   const maxDigits = getMaxDigits(maxValue, step);
   const inputWidth = Math.max(maxDigits * 10, showAdjustmentArrows ? 20 : 28);
+  const arrowWidth = showAdjustmentArrows ? 20 : 0;
+  const containerWidth = `${inputWidth + arrowWidth}px`;
   const decimalPlaces = Number.isInteger(step) ? 0 : step.toString().split('.')[1].length;
-
-  const sizeToUse = sizeClassName ? sizeClassName : sizesClasses[size];
 
   useEffect(() => {
     setNumberValue(value);
@@ -108,31 +95,21 @@ const InputNumber: React.FC<{
   const increment = () => updateValue(parseFloat(numberValue) + step);
   const decrement = () => updateValue(parseFloat(numberValue) - step);
 
-  const labelElement = label && (
-    <Label
-      className={labelClassName}
-      text={label}
-    />
-  );
-
   return (
-    <div
-      className={`flex overflow-hidden ${className} ${labelPosition === 'top' || labelPosition === 'bottom' ? 'flex-col' : 'flex-row'}`}
-    >
-      {label && labelPosition === 'left' && labelElement}
-      {label && labelPosition === 'top' && labelElement}
+    <div className="flex flex-1 flex-col">
+      {label && (
+        <Label
+          className={labelClassName}
+          text={label}
+        />
+      )}
       <div
-        className={`flex flex-grow items-center overflow-hidden ${sizeToUse} ${inputContainerClassName}`}
+        className={`border-secondary-light flex items-center justify-center overflow-hidden rounded-md border-2 bg-black px-1 ${
+          sizesClasses[size]
+        } ${className || ''}`}
+        style={{ width: containerWidth }}
       >
-        <div className="flex w-full">
-          {showAdjustmentArrows && arrowsDirection === 'horizontal' && (
-            <div
-              className={arrowHorizontalClassName}
-              onClick={() => decrement()}
-            >
-              <Icons.ChevronLeft />
-            </div>
-          )}
+        <div className="flex">
           <input
             type="number"
             value={isFocused ? numberValue : parseFloat(numberValue).toFixed(decimalPlaces)}
@@ -140,19 +117,11 @@ const InputNumber: React.FC<{
             onFocus={handleFocus}
             onBlur={handleBlur}
             onChange={handleChange}
-            className={`input-number ${inputClassName} w-full flex-grow text-center`}
+            className={'input-number w-full bg-black text-center text-[12px] text-white'}
             style={{ width: inputWidth }}
           />
-          {showAdjustmentArrows && arrowsDirection === 'horizontal' && (
-            <div
-              className={arrowHorizontalClassName}
-              onClick={() => increment()}
-            >
-              <Icons.ChevronRight />
-            </div>
-          )}
-          {showAdjustmentArrows && arrowsDirection === 'vertical' && (
-            <div className="up-arrowsize ml-auto flex flex-shrink-0 flex-col items-center justify-around pr-1">
+          {showAdjustmentArrows && (
+            <div className="up-arrowsize flex flex-col items-center justify-around">
               <ArrowButton
                 onClick={increment}
                 rotate
@@ -162,8 +131,6 @@ const InputNumber: React.FC<{
           )}
         </div>
       </div>
-      {label && labelPosition === 'right' && labelElement}
-      {label && labelPosition === 'bottom' && labelElement}
     </div>
   );
 };
@@ -177,7 +144,7 @@ const ArrowButton = ({ onClick, rotate = false }: { onClick: () => void; rotate?
     className={`text-[#726f7e] ${rotate ? 'rotate-180 transform' : ''}`}
     onClick={onClick}
   >
-    <Icons.ByName name="arrow-down" />
+    <Icon name="ui-arrow-down" />
   </IconButton>
 );
 

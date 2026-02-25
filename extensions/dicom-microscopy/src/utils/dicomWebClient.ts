@@ -1,5 +1,11 @@
+import { api } from 'dicomweb-client';
 import { errorHandler, DicomMetadataStore } from '@ohif/core';
-import { StaticWadoClient } from '@ohif/extension-default';
+
+const { DICOMwebClient } = api;
+
+DICOMwebClient._buildMultipartAcceptHeaderFieldValue = () => {
+  return '*/*';
+};
 
 /**
  * create a DICOMwebClient object to be used by Dicom Microscopy Viewer
@@ -9,9 +15,9 @@ import { StaticWadoClient } from '@ohif/extension-default';
  * @param param0
  * @returns
  */
-export default function getDicomWebClient({ extensionManager, servicesManager }: withAppTypes) {
+export default function getDicomWebClient({ extensionManager, servicesManager }) {
   const dataSourceConfig = window.config.dataSources.find(
-    ds => ds.sourceName === extensionManager.activeDataSourceName
+    ds => ds.sourceName === extensionManager.activeDataSource
   );
   const { userAuthenticationService } = servicesManager.services;
 
@@ -25,10 +31,10 @@ export default function getDicomWebClient({ extensionManager, servicesManager }:
     errorInterceptor: errorHandler.getHTTPErrorHandler(),
   };
 
-  const client = new StaticWadoClient(wadoConfig);
+  const client = new api.DICOMwebClient(wadoConfig);
   client.wadoURL = wadoConfig.url;
 
-  if (extensionManager.activeDataSourceName === 'dicomlocal') {
+  if (extensionManager.activeDataSource === 'dicomlocal') {
     /**
      * For local data source, override the retrieveInstanceFrames() method of the
      * dicomweb-client to retrieve image data from memory cached metadata.

@@ -1,5 +1,5 @@
 import SUPPORTED_TOOLS from './constants/supportedTools';
-import { getSOPInstanceAttributes } from '@ohif/extension-cornerstone';
+import getSOPInstanceAttributes from './utils/getSOPInstanceAttributes';
 
 const RectangleROIStartEndThreshold = {
   toAnnotation: (measurement, definition) => {},
@@ -43,6 +43,8 @@ const RectangleROIStartEndThreshold = {
       displaySet = displaySetService.getDisplaySetsForSeries(SeriesInstanceUID);
     }
 
+    const { cachedStats } = data;
+
     return {
       uid: annotationUID,
       SOPInstanceUID,
@@ -54,8 +56,10 @@ const RectangleROIStartEndThreshold = {
       toolName: metadata.toolName,
       displaySetInstanceUID: displaySet.displaySetInstanceUID,
       label: metadata.label,
+      // displayText: displayText,
       data: data.cachedStats,
       type: 'RectangleROIStartEndThreshold',
+      // getReport,
     };
   },
 };

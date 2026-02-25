@@ -1,22 +1,4 @@
-// Common sync group configurations
-const cameraPositionSync = (id: string) => ({
-  type: 'cameraPosition',
-  id,
-  source: true,
-  target: true,
-});
-
-const hydrateSegSync = {
-  type: 'hydrateseg',
-  id: 'sameFORId',
-  source: true,
-  target: true,
-  options: {
-    matchingRules: ['sameFOR'],
-  },
-};
-
-const ctAXIAL: AppTypes.HangingProtocol.Viewport = {
+const ctAXIAL = {
   viewportOptions: {
     viewportId: 'ctAXIAL',
     viewportType: 'volume',
@@ -27,17 +9,18 @@ const ctAXIAL: AppTypes.HangingProtocol.Viewport = {
       preset: 'first', // 'first', 'last', 'middle'
     },
     syncGroups: [
-      cameraPositionSync('axialSync'),
+      {
+        type: 'cameraPosition',
+        id: 'axialSync',
+        source: true,
+        target: true,
+      },
       {
         type: 'voi',
         id: 'ctWLSync',
         source: true,
         target: true,
-        options: {
-          syncColormap: true,
-        },
       },
-      hydrateSegSync,
     ],
   },
   displaySets: [
@@ -47,24 +30,25 @@ const ctAXIAL: AppTypes.HangingProtocol.Viewport = {
   ],
 };
 
-const ctSAGITTAL: AppTypes.HangingProtocol.Viewport = {
+const ctSAGITTAL = {
   viewportOptions: {
     viewportId: 'ctSAGITTAL',
     viewportType: 'volume',
     orientation: 'sagittal',
     toolGroupId: 'ctToolGroup',
     syncGroups: [
-      cameraPositionSync('sagittalSync'),
+      {
+        type: 'cameraPosition',
+        id: 'sagittalSync',
+        source: true,
+        target: true,
+      },
       {
         type: 'voi',
         id: 'ctWLSync',
         source: true,
         target: true,
-        options: {
-          syncColormap: true,
-        },
       },
-      hydrateSegSync,
     ],
   },
   displaySets: [
@@ -73,25 +57,25 @@ const ctSAGITTAL: AppTypes.HangingProtocol.Viewport = {
     },
   ],
 };
-
-const ctCORONAL: AppTypes.HangingProtocol.Viewport = {
+const ctCORONAL = {
   viewportOptions: {
     viewportId: 'ctCORONAL',
     viewportType: 'volume',
     orientation: 'coronal',
     toolGroupId: 'ctToolGroup',
     syncGroups: [
-      cameraPositionSync('coronalSync'),
+      {
+        type: 'cameraPosition',
+        id: 'coronalSync',
+        source: true,
+        target: true,
+      },
       {
         type: 'voi',
         id: 'ctWLSync',
         source: true,
         target: true,
-        options: {
-          syncColormap: true,
-        },
       },
-      hydrateSegSync,
     ],
   },
   displaySets: [
@@ -101,7 +85,7 @@ const ctCORONAL: AppTypes.HangingProtocol.Viewport = {
   ],
 };
 
-const ptAXIAL: AppTypes.HangingProtocol.Viewport = {
+const ptAXIAL = {
   viewportOptions: {
     viewportId: 'ptAXIAL',
     viewportType: 'volume',
@@ -113,15 +97,17 @@ const ptAXIAL: AppTypes.HangingProtocol.Viewport = {
       preset: 'first', // 'first', 'last', 'middle'
     },
     syncGroups: [
-      cameraPositionSync('axialSync'),
+      {
+        type: 'cameraPosition',
+        id: 'axialSync',
+        source: true,
+        target: true,
+      },
       {
         type: 'voi',
         id: 'ptWLSync',
         source: true,
         target: true,
-        options: {
-          syncColormap: true,
-        },
       },
       {
         type: 'voi',
@@ -129,11 +115,9 @@ const ptAXIAL: AppTypes.HangingProtocol.Viewport = {
         source: true,
         target: false,
         options: {
-          syncColormap: false,
           syncInvertState: false,
         },
       },
-      hydrateSegSync,
     ],
   },
   displaySets: [
@@ -149,7 +133,7 @@ const ptAXIAL: AppTypes.HangingProtocol.Viewport = {
   ],
 };
 
-const ptSAGITTAL: AppTypes.HangingProtocol.Viewport = {
+const ptSAGITTAL = {
   viewportOptions: {
     viewportId: 'ptSAGITTAL',
     viewportType: 'volume',
@@ -157,15 +141,17 @@ const ptSAGITTAL: AppTypes.HangingProtocol.Viewport = {
     background: [1, 1, 1],
     toolGroupId: 'ptToolGroup',
     syncGroups: [
-      cameraPositionSync('sagittalSync'),
+      {
+        type: 'cameraPosition',
+        id: 'sagittalSync',
+        source: true,
+        target: true,
+      },
       {
         type: 'voi',
         id: 'ptWLSync',
         source: true,
         target: true,
-        options: {
-          syncColormap: true,
-        },
       },
       {
         type: 'voi',
@@ -173,11 +159,9 @@ const ptSAGITTAL: AppTypes.HangingProtocol.Viewport = {
         source: true,
         target: false,
         options: {
-          syncColormap: false,
           syncInvertState: false,
         },
       },
-      hydrateSegSync,
     ],
   },
   displaySets: [
@@ -193,7 +177,7 @@ const ptSAGITTAL: AppTypes.HangingProtocol.Viewport = {
   ],
 };
 
-const ptCORONAL: AppTypes.HangingProtocol.Viewport = {
+const ptCORONAL = {
   viewportOptions: {
     viewportId: 'ptCORONAL',
     viewportType: 'volume',
@@ -201,15 +185,17 @@ const ptCORONAL: AppTypes.HangingProtocol.Viewport = {
     background: [1, 1, 1],
     toolGroupId: 'ptToolGroup',
     syncGroups: [
-      cameraPositionSync('coronalSync'),
+      {
+        type: 'cameraPosition',
+        id: 'coronalSync',
+        source: true,
+        target: true,
+      },
       {
         type: 'voi',
         id: 'ptWLSync',
         source: true,
         target: true,
-        options: {
-          syncColormap: true,
-        },
       },
       {
         type: 'voi',
@@ -217,11 +203,9 @@ const ptCORONAL: AppTypes.HangingProtocol.Viewport = {
         source: true,
         target: false,
         options: {
-          syncColormap: false,
           syncInvertState: false,
         },
       },
-      hydrateSegSync,
     ],
   },
   displaySets: [
@@ -237,7 +221,7 @@ const ptCORONAL: AppTypes.HangingProtocol.Viewport = {
   ],
 };
 
-const fusionAXIAL: AppTypes.HangingProtocol.Viewport = {
+const fusionAXIAL = {
   viewportOptions: {
     viewportId: 'fusionAXIAL',
     viewportType: 'volume',
@@ -248,7 +232,12 @@ const fusionAXIAL: AppTypes.HangingProtocol.Viewport = {
       preset: 'first', // 'first', 'last', 'middle'
     },
     syncGroups: [
-      cameraPositionSync('axialSync'),
+      {
+        type: 'cameraPosition',
+        id: 'axialSync',
+        source: true,
+        target: true,
+      },
       {
         type: 'voi',
         id: 'ctWLSync',
@@ -260,9 +249,6 @@ const fusionAXIAL: AppTypes.HangingProtocol.Viewport = {
         id: 'fusionWLSync',
         source: true,
         target: true,
-        options: {
-          syncColormap: true,
-        },
       },
       {
         type: 'voi',
@@ -270,11 +256,9 @@ const fusionAXIAL: AppTypes.HangingProtocol.Viewport = {
         source: false,
         target: true,
         options: {
-          syncColormap: false,
           syncInvertState: false,
         },
       },
-      hydrateSegSync,
     ],
   },
   displaySets: [
@@ -288,8 +272,8 @@ const fusionAXIAL: AppTypes.HangingProtocol.Viewport = {
           name: 'hsv',
           opacity: [
             { value: 0, opacity: 0 },
-            { value: 0.1, opacity: 0.8 },
-            { value: 1, opacity: 0.9 },
+            { value: 0.1, opacity: 0.9 },
+            { value: 1, opacity: 0.95 },
           ],
         },
         voi: {
@@ -311,7 +295,12 @@ const fusionSAGITTAL = {
     //   preset: 'middle', // 'first', 'last', 'middle'
     // },
     syncGroups: [
-      cameraPositionSync('sagittalSync'),
+      {
+        type: 'cameraPosition',
+        id: 'sagittalSync',
+        source: true,
+        target: true,
+      },
       {
         type: 'voi',
         id: 'ctWLSync',
@@ -323,9 +312,6 @@ const fusionSAGITTAL = {
         id: 'fusionWLSync',
         source: true,
         target: true,
-        options: {
-          syncColormap: true,
-        },
       },
       {
         type: 'voi',
@@ -333,11 +319,9 @@ const fusionSAGITTAL = {
         source: false,
         target: true,
         options: {
-          syncColormap: false,
           syncInvertState: false,
         },
       },
-      hydrateSegSync,
     ],
   },
   displaySets: [
@@ -351,8 +335,8 @@ const fusionSAGITTAL = {
           name: 'hsv',
           opacity: [
             { value: 0, opacity: 0 },
-            { value: 0.1, opacity: 0.8 },
-            { value: 1, opacity: 0.9 },
+            { value: 0.1, opacity: 0.9 },
+            { value: 1, opacity: 0.95 },
           ],
         },
         voi: {
@@ -374,7 +358,12 @@ const fusionCORONAL = {
     //   preset: 'middle', // 'first', 'last', 'middle'
     // },
     syncGroups: [
-      cameraPositionSync('coronalSync'),
+      {
+        type: 'cameraPosition',
+        id: 'coronalSync',
+        source: true,
+        target: true,
+      },
       {
         type: 'voi',
         id: 'ctWLSync',
@@ -386,9 +375,6 @@ const fusionCORONAL = {
         id: 'fusionWLSync',
         source: true,
         target: true,
-        options: {
-          syncColormap: true,
-        },
       },
       {
         type: 'voi',
@@ -396,11 +382,9 @@ const fusionCORONAL = {
         source: false,
         target: true,
         options: {
-          syncColormap: false,
           syncInvertState: false,
         },
       },
-      hydrateSegSync,
     ],
   },
   displaySets: [
@@ -414,8 +398,8 @@ const fusionCORONAL = {
           name: 'hsv',
           opacity: [
             { value: 0, opacity: 0 },
-            { value: 0.1, opacity: 0.8 },
-            { value: 1, opacity: 0.9 },
+            { value: 0.1, opacity: 0.9 },
+            { value: 1, opacity: 0.95 },
           ],
         },
         voi: {
@@ -426,7 +410,7 @@ const fusionCORONAL = {
   ],
 };
 
-const mipSAGITTAL: AppTypes.HangingProtocol.Viewport = {
+const mipSAGITTAL = {
   viewportOptions: {
     viewportId: 'mipSagittal',
     viewportType: 'volume',
@@ -439,9 +423,6 @@ const mipSAGITTAL: AppTypes.HangingProtocol.Viewport = {
         id: 'ptWLSync',
         source: true,
         target: true,
-        options: {
-          syncColormap: true,
-        },
       },
       {
         type: 'voi',
@@ -449,11 +430,9 @@ const mipSAGITTAL: AppTypes.HangingProtocol.Viewport = {
         source: true,
         target: false,
         options: {
-          syncColormap: false,
           syncInvertState: false,
         },
       },
-      hydrateSegSync,
     ],
 
     // Custom props can be used to set custom properties which extensions

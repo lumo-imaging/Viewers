@@ -1,26 +1,40 @@
 import queryString from 'query-string';
 import dicomParser from 'dicom-parser';
-import { utilities } from '@cornerstonejs/core';
 import { imageIdToURI } from '../utils';
+import getPixelSpacingInformation from '../utils/metadataProvider/getPixelSpacingInformation';
 import DicomMetadataStore from '../services/DicomMetadataStore';
 import fetchPaletteColorLookupTableData from '../utils/metadataProvider/fetchPaletteColorLookupTableData';
 import toNumber from '../utils/toNumber';
 import combineFrameInstance from '../utils/combineFrameInstance';
-import formatPN from '../utils/formatPN';
-const { calibratedPixelSpacingMetadataProvider, getPixelSpacingInformation } = utilities;
 
 class MetadataProvider {
-  private readonly imageURIToUIDs: Map<string, any> = new Map();
-  // Can be used to store custom metadata for a specific type.
-  // For instance, the scaling metadata for PET can be stored here
-  // as type "scalingModule"
-  private readonly customMetadata: Map<string, any> = new Map();
+  constructor() {
+    // Define the main "metadataLookup" private property as an immutable property.
+    Object.defineProperty(this, 'studies', {
+      configurable: false,
+      enumerable: false,
+      writable: false,
+      value: new Map(),
+    });
+    Object.defineProperty(this, 'imageURIToUIDs', {
+      configurable: false,
+      enumerable: false,
+      writable: false,
+      value: new Map(),
+    });
+    // Can be used to store custom metadata for a specific type.
+    // For instance, the scaling metadata for PET can be stored here
+    // as type "scalingModule"
+    //
+    Object.defineProperty(this, 'customMetadata', {
+      configurable: false,
+      enumerable: false,
+      writable: false,
+      value: new Map(),
+    });
+  }
 
   addImageIdToUIDs(imageId, uids) {
-    if (!imageId) {
-      throw new Error('MetadataProvider::Empty imageId');
-    }
-
     // This method is a fallback for when you don't have WADO-URI or WADO-RS.
     // You can add instances fetched by any method by calling addInstance, and hook an imageId to point at it here.
     // An example would be dicom hosted at some random site.
@@ -38,10 +52,6 @@ class MetadataProvider {
   }
 
   _getInstance(imageId) {
-    if (!imageId) {
-      throw new Error('MetadataProvider::Empty imageId');
-    }
-
     const uids = this.getUIDsFromImageID(imageId);
 
     if (!uids) {
@@ -200,7 +210,7 @@ class MetadataProvider {
         break;
       case WADO_IMAGE_LOADER_TAGS.VOI_LUT_MODULE:
         const { WindowCenter, WindowWidth, VOILUTFunction } = instance;
-        if (WindowCenter == null || WindowWidth == null) {
+        if (WindowCenter === undefined || WindowWidth === undefined) {
           return;
         }
         const windowCenter = Array.isArray(WindowCenter) ? WindowCenter : [WindowCenter];
@@ -229,12 +239,6 @@ class MetadataProvider {
         metadata = {
           sopClassUID: instance.SOPClassUID,
           sopInstanceUID: instance.SOPInstanceUID,
-        };
-        break;
-      case WADO_IMAGE_LOADER_TAGS.PET_IMAGE_MODULE:
-        metadata = {
-          frameReferenceTime: instance.FrameReferenceTime,
-          actualFrameDuration: instance.ActualFrameDuration,
         };
         break;
       case WADO_IMAGE_LOADER_TAGS.PET_ISOTOPE_MODULE:
@@ -347,7 +351,7 @@ class MetadataProvider {
 
         let patientName;
         if (PatientName) {
-          patientName = formatPN(PatientName);
+          patientName = PatientName.Alphabetic;
         }
 
         metadata = {
@@ -359,7 +363,7 @@ class MetadataProvider {
 
       case WADO_IMAGE_LOADER_TAGS.GENERAL_IMAGE_MODULE:
         metadata = {
-          sopInstanceUID: instance.SOPInstanceUID,
+          sopInstanceUid: instance.SOPInstanceUID,
           instanceNumber: toNumber(instance.InstanceNumber),
           lossyImageCompression: instance.LossyImageCompression,
           lossyImageCompressionRatio: instance.LossyImageCompressionRatio,
@@ -379,50 +383,14 @@ class MetadataProvider {
       case WADO_IMAGE_LOADER_TAGS.CINE_MODULE:
         metadata = {
           frameTime: instance.FrameTime,
-          numberOfFrames: instance.NumberOfFrames ? Number(instance.NumberOfFrames) : 1,
         };
 
         break;
-      case WADO_IMAGE_LOADER_TAGS.PET_SERIES_MODULE:
+      case WADO_IMAGE_LOADER_TAGS.PER_SERIES_MODULE:
         metadata = {
           correctedImage: instance.CorrectedImage,
           units: instance.Units,
           decayCorrection: instance.DecayCorrection,
-        };
-        break;
-      case WADO_IMAGE_LOADER_TAGS.CALIBRATION_MODULE:
-        // map the DICOM tags to the cornerstone tags since cornerstone tags
-        // are camelCase and instance tags are all caps
-        metadata = {
-          sequenceOfUltrasoundRegions: instance.SequenceOfUltrasoundRegions?.map(region => {
-            return {
-              regionSpatialFormat: region.RegionSpatialFormat,
-              regionDataType: region.RegionDataType,
-              regionFlags: region.RegionFlags,
-              regionLocationMinX0: region.RegionLocationMinX0,
-              regionLocationMinY0: region.RegionLocationMinY0,
-              regionLocationMaxX1: region.RegionLocationMaxX1,
-              regionLocationMaxY1: region.RegionLocationMaxY1,
-              referencePixelX0: region.ReferencePixelX0,
-              referencePixelY0: region.ReferencePixelY0,
-              referencePixelPhysicalValueX: region.ReferencePixelPhysicalValueX,
-              referencePixelPhysicalValueY: region.ReferencePixelPhysicalValueY,
-              physicalUnitsXDirection: region.PhysicalUnitsXDirection,
-              physicalUnitsYDirection: region.PhysicalUnitsYDirection,
-              physicalDeltaX: region.PhysicalDeltaX,
-              physicalDeltaY: region.PhysicalDeltaY,
-            };
-          }),
-        };
-        break;
-
-      /**
-       * Below are the tags and not the modules since they are not really
-       * consistent with the modules above
-       */
-      case 'temporalPositionIdentifier':
-        metadata = {
-          temporalPositionIdentifier: instance.TemporalPositionIdentifier,
         };
         break;
 
@@ -462,6 +430,16 @@ class MetadataProvider {
   }
 
   getUIDsFromImageID(imageId) {
+    if (!imageId) {
+      throw new Error('MetadataProvider::Empty imageId');
+    }
+    // TODO: adding csiv here is not really correct. Probably need to use
+    // metadataProvider.addImageIdToUIDs(imageId, {
+    //   StudyInstanceUID,
+    //   SeriesInstanceUID,
+    //   SOPInstanceUID,
+    // })
+    // somewhere else
     if (imageId.startsWith('wadors:')) {
       const strippedImageId = imageId.split('/studies/')[1];
       const splitImageId = strippedImageId.split('/');
@@ -513,12 +491,12 @@ export default metadataProvider;
 
 const WADO_IMAGE_LOADER = {
   imagePlaneModule: instance => {
-    const { ImageOrientationPatient, ImagePositionPatient } = instance;
+    const { ImageOrientationPatient } = instance;
 
     // Fallback for DX images.
     // TODO: We should use the rest of the results of this function
     // to update the UI somehow
-    const { PixelSpacing, type } = getPixelSpacingInformation(instance) || {};
+    const { PixelSpacing } = getPixelSpacingInformation(instance);
 
     let rowPixelSpacing;
     let columnPixelSpacing;
@@ -526,57 +504,29 @@ const WADO_IMAGE_LOADER = {
     let rowCosines;
     let columnCosines;
 
-    let usingDefaultValues = false;
-    let isDefaultValueSetForRowCosine = false;
-    let isDefaultValueSetForColumnCosine = false;
-    let imageOrientationPatient;
     if (PixelSpacing) {
-      [rowPixelSpacing, columnPixelSpacing] = PixelSpacing;
-      calibratedPixelSpacingMetadataProvider.add(instance.imageId, {
-        rowPixelSpacing: parseFloat(PixelSpacing[0]),
-        columnPixelSpacing: parseFloat(PixelSpacing[1]),
-        type,
-      });
-    } else {
-      rowPixelSpacing = columnPixelSpacing = 1;
-      usingDefaultValues = true;
+      rowPixelSpacing = PixelSpacing[0];
+      columnPixelSpacing = PixelSpacing[1];
     }
 
     if (ImageOrientationPatient) {
-      rowCosines = toNumber(ImageOrientationPatient.slice(0, 3));
-      columnCosines = toNumber(ImageOrientationPatient.slice(3, 6));
-      imageOrientationPatient = toNumber(ImageOrientationPatient);
-    } else {
-      rowCosines = [1, 0, 0];
-      columnCosines = [0, 1, 0];
-      imageOrientationPatient = [1, 0, 0, 0, 1, 0];
-      usingDefaultValues = true;
-      isDefaultValueSetForRowCosine = true;
-      isDefaultValueSetForColumnCosine = true;
-    }
-
-    const imagePositionPatient = toNumber(ImagePositionPatient) || [0, 0, 0];
-    if (!ImagePositionPatient) {
-      usingDefaultValues = true;
+      rowCosines = ImageOrientationPatient.slice(0, 3);
+      columnCosines = ImageOrientationPatient.slice(3, 6);
     }
 
     return {
       frameOfReferenceUID: instance.FrameOfReferenceUID,
       rows: toNumber(instance.Rows),
       columns: toNumber(instance.Columns),
-      spacingBetweenSlices: toNumber(instance.SpacingBetweenSlices),
-      imageOrientationPatient,
-      rowCosines,
-      isDefaultValueSetForRowCosine,
-      columnCosines,
-      isDefaultValueSetForColumnCosine,
-      imagePositionPatient,
+      imageOrientationPatient: toNumber(ImageOrientationPatient),
+      rowCosines: toNumber(rowCosines || [0, 1, 0]),
+      columnCosines: toNumber(columnCosines || [0, 0, -1]),
+      imagePositionPatient: toNumber(instance.ImagePositionPatient || [0, 0, 0]),
       sliceThickness: toNumber(instance.SliceThickness),
       sliceLocation: toNumber(instance.SliceLocation),
       pixelSpacing: toNumber(PixelSpacing || 1),
-      rowPixelSpacing,
-      columnPixelSpacing,
-      usingDefaultValues,
+      rowPixelSpacing: rowPixelSpacing ? toNumber(rowPixelSpacing) : null,
+      columnPixelSpacing: columnPixelSpacing ? toNumber(columnPixelSpacing) : null,
     };
   },
 };
@@ -589,9 +539,8 @@ const WADO_IMAGE_LOADER_TAGS = {
   VOI_LUT_MODULE: 'voiLutModule',
   MODALITY_LUT_MODULE: 'modalityLutModule',
   SOP_COMMON_MODULE: 'sopCommonModule',
-  PET_IMAGE_MODULE: 'petImageModule',
   PET_ISOTOPE_MODULE: 'petIsotopeModule',
-  PET_SERIES_MODULE: 'petSeriesModule',
+  PER_SERIES_MODULE: 'petSeriesModule',
   OVERLAY_PLANE_MODULE: 'overlayPlaneModule',
   PATIENT_DEMOGRAPHIC_MODULE: 'patientDemographicModule',
 
@@ -600,7 +549,6 @@ const WADO_IMAGE_LOADER_TAGS = {
   GENERAL_IMAGE_MODULE: 'generalImageModule',
   GENERAL_STUDY_MODULE: 'generalStudyModule',
   CINE_MODULE: 'cineModule',
-  CALIBRATION_MODULE: 'calibrationModule',
 };
 
 const INSTANCE = 'instance';

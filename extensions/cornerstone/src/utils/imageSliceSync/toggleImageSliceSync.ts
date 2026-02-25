@@ -1,36 +1,19 @@
-import { DisplaySetService, ViewportGridService } from '@ohif/core';
-
 const IMAGE_SLICE_SYNC_NAME = 'IMAGE_SLICE_SYNC';
 
 export default function toggleImageSliceSync({
+  toggledState,
   servicesManager,
   viewports: providedViewports,
-  syncId,
-}: withAppTypes) {
+}) {
+  if (!toggledState) {
+    return disableSync(IMAGE_SLICE_SYNC_NAME, servicesManager);
+  }
+
   const { syncGroupService, viewportGridService, displaySetService, cornerstoneViewportService } =
     servicesManager.services;
 
-  syncId ||= IMAGE_SLICE_SYNC_NAME;
-
   const viewports =
     providedViewports || getReconstructableStackViewports(viewportGridService, displaySetService);
-
-  // Todo: right now we don't have a proper way to define specific
-  // viewports to add to synchronizers, and right now it is global or not
-  // after we do that, we should do fine grained control of the synchronizers
-  const someViewportHasSync = viewports.some(viewport => {
-    const syncStates = syncGroupService.getSynchronizersForViewport(
-      viewport.viewportOptions.viewportId
-    );
-
-    const imageSync = syncStates.find(syncState => syncState.id === syncId);
-
-    return !!imageSync;
-  });
-
-  if (someViewportHasSync) {
-    return disableSync(syncId, servicesManager);
-  }
 
   // create synchronization group and add the viewports to it.
   viewports.forEach(gridViewport => {
@@ -40,15 +23,15 @@ export default function toggleImageSliceSync({
       return;
     }
     syncGroupService.addViewportToSyncGroup(viewportId, viewport.getRenderingEngine().id, {
-      type: 'imageSlice',
-      id: syncId,
+      type: 'stackimage',
+      id: IMAGE_SLICE_SYNC_NAME,
       source: true,
       target: true,
     });
   });
 }
 
-function disableSync(syncName, servicesManager: AppTypes.ServicesManager) {
+function disableSync(syncName, servicesManager) {
   const { syncGroupService, viewportGridService, displaySetService, cornerstoneViewportService } =
     servicesManager.services;
   const viewports = getReconstructableStackViewports(viewportGridService, displaySetService);
@@ -70,10 +53,7 @@ function disableSync(syncName, servicesManager: AppTypes.ServicesManager) {
  * Gets the consistent spacing stack viewport types, which are the ones which
  * can be navigated using the stack image sync right now.
  */
-function getReconstructableStackViewports(
-  viewportGridService: ViewportGridService,
-  displaySetService: DisplaySetService
-) {
+function getReconstructableStackViewports(viewportGridService, displaySetService) {
   let { viewports } = viewportGridService.getState();
 
   viewports = [...viewports.values()];

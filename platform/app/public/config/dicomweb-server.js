@@ -1,6 +1,5 @@
-/** @type {AppTypes.Config} */
 window.config = {
-  routerBasename: null,
+  routerBasename: '/',
   extensions: [],
   modes: [],
   showStudyList: true,

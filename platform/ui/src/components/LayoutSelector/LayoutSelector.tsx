@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 
-function LayoutSelector({ onSelection = () => {}, rows = 3, columns = 4 }) {
+function LayoutSelector({ onSelection, rows, columns }) {
   const [hoveredIndex, setHoveredIndex] = useState();
   const hoverX = hoveredIndex % columns;
   const hoverY = Math.floor(hoveredIndex / columns);
@@ -21,6 +21,7 @@ function LayoutSelector({ onSelection = () => {}, rows = 3, columns = 4 }) {
         gridTemplateRows: gridSize.repeat(rows),
         backgroundColor: '#090c29', // primary-dark
       }}
+      className="p-2"
     >
       {Array.apply(null, Array(rows * columns))
         .map(function (_, i) {
@@ -29,11 +30,16 @@ function LayoutSelector({ onSelection = () => {}, rows = 3, columns = 4 }) {
         .map(index => (
           <div
             key={index}
-            className={`border-primary-dark border ${isHovered(index) ? 'bg-primary-active' : 'bg-[#04225b]'} cursor-pointer`}
+            style={{
+              border: '1px solid white',
+              backgroundColor: isHovered(index) ? '#5acce6' : '#0b1a42',
+            }}
             data-cy={`Layout-${index % columns}-${Math.floor(index / columns)}`}
+            className="cursor-pointer"
             onClick={() => {
               const x = index % columns;
               const y = Math.floor(index / columns);
+
               onSelection({
                 numRows: y + 1,
                 numCols: x + 1,
@@ -46,6 +52,12 @@ function LayoutSelector({ onSelection = () => {}, rows = 3, columns = 4 }) {
     </div>
   );
 }
+
+LayoutSelector.defaultProps = {
+  onSelection: () => {},
+  columns: 3,
+  rows: 3,
+};
 
 LayoutSelector.propTypes = {
   onSelection: PropTypes.func.isRequired,

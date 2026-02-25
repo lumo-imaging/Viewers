@@ -15,10 +15,10 @@ const Dialog = ({
   actions,
   onShow,
   onSubmit,
-  header: HeaderComponent = Header,
-  body: BodyComponent = Body,
-  footer: FooterComponent = Footer,
-  value: defaultValue = {},
+  header: HeaderComponent,
+  body: BodyComponent,
+  footer: FooterComponent,
+  value: defaultValue,
 }) => {
   const [value, setValue] = useState(defaultValue);
 
@@ -78,7 +78,13 @@ Dialog.propTypes = {
       type: PropTypes.oneOf(['primary', 'secondary', 'cancel']).isRequired,
     })
   ).isRequired,
-  onShow: PropTypes.func,
+};
+
+Dialog.defaultProps = {
+  header: Header,
+  footer: Footer,
+  body: Body,
+  value: {},
 };
 
 export default Dialog;

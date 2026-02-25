@@ -1,78 +1,109 @@
+import merge from 'lodash.merge';
 import { CommandsManager } from '../../classes';
 import { ExtensionManager } from '../../extensions';
 import { PubSubService } from '../_shared/pubSubServiceInterface';
-import type { RunCommand } from '../../types/Command';
-import { Button, ButtonProps, EvaluateFunction, EvaluatePublic, NestedButtonProps } from './types';
+import type { RunCommand, Commands } from '../../types/Command';
 
 const EVENTS = {
   TOOL_BAR_MODIFIED: 'event::toolBarService:toolBarModified',
   TOOL_BAR_STATE_MODIFIED: 'event::toolBarService:toolBarStateModified',
 };
 
+export type ButtonListeners = Record<string, RunCommand>;
+
+export interface ButtonProps {
+  primary?: Button;
+  secondary?: Button;
+  items?: Button[];
+}
+
+export interface Button extends Commands {
+  id: string;
+  icon?: string;
+  label?: string;
+  type?: string;
+  tooltip?: string;
+  isActive?: boolean;
+  listeners?: ButtonListeners;
+  props?: ButtonProps;
+}
+
+export interface ExtraButtonOptions {
+  listeners?: ButtonListeners;
+  isActive?: boolean;
+}
+
 export default class ToolbarService extends PubSubService {
   public static REGISTRATION = {
     name: 'toolbarService',
+    // Note the old name is ToolBarService, with an upper B
     altName: 'ToolBarService',
-    create: ({ commandsManager, extensionManager, servicesManager }) => {
-      return new ToolbarService(commandsManager, extensionManager, servicesManager);
+    create: ({ commandsManager }) => {
+      return new ToolbarService(commandsManager);
     },
   };
 
-  public static createButton(options: {
-    id: string;
-    label: string;
-    commands: RunCommand;
-    icon?: string;
-    tooltip?: string;
-    evaluate?: EvaluatePublic;
-    listeners?: Record<string, RunCommand>;
-  }): ButtonProps {
-    const { id, icon, label, commands, tooltip, evaluate, listeners } = options;
+  public static _createButton(
+    type: string,
+    id: string,
+    icon: string,
+    label: string,
+    commands: Command | Commands,
+    tooltip?: string,
+    extraOptions?: ExtraButtonOptions
+  ): Button {
     return {
       id,
       icon,
       label,
+      type,
       commands,
-      tooltip: tooltip || label,
-      evaluate,
-      listeners,
+      tooltip,
+      ...extraOptions,
     };
   }
 
+  public static _createActionButton = ToolbarService._createButton.bind(null, 'action');
+  public static _createToggleButton = ToolbarService._createButton.bind(null, 'toggle');
+  public static _createToolButton = ToolbarService._createButton.bind(null, 'tool');
+
+  buttons: Record<string, Button> = {};
   state: {
-    // all buttons in the toolbar with their props
-    buttons: Record<string, Button>;
-    // the buttons in the toolbar, grouped by section, with their ids
-    buttonSections: Record<string, string[]>;
-  } = {
-    buttons: {},
-    buttonSections: {},
+    primaryToolId: string;
+    toggles: Record<string, boolean>;
+    groups: Record<string, unknown>;
+  } = { primaryToolId: '', toggles: {}, groups: {} };
+
+  buttonSections: Record<string, unknown> = {
+    /**
+     * primary: ['Zoom', 'Wwwc'],
+     * secondary: ['Length', 'RectangleRoi']
+     */
   };
-
   _commandsManager: CommandsManager;
-  _extensionManager: ExtensionManager;
-  _servicesManager: AppTypes.ServicesManager;
-  _evaluateFunction: Record<string, EvaluateFunction> = {};
-  _serviceSubscriptions = [];
+  extensionManager: ExtensionManager;
 
-  constructor(
-    commandsManager: CommandsManager,
-    extensionManager: ExtensionManager,
-    servicesManager: AppTypes.ServicesManager
-  ) {
+  defaultTool: Record<string, unknown>;
+
+  constructor(commandsManager: CommandsManager) {
     super(EVENTS);
     this._commandsManager = commandsManager;
-    this._extensionManager = extensionManager;
-    this._servicesManager = servicesManager;
+  }
+
+  public init(extensionManager: ExtensionManager): void {
+    this.extensionManager = extensionManager;
   }
 
   public reset(): void {
-    // this.unsubscriptions.forEach(unsub => unsub());
+    this.unsubscriptions.forEach(unsub => unsub());
     this.state = {
-      buttons: {},
-      buttonSections: {},
+      primaryToolId: 'WindowLevel',
+      toggles: {},
+      groups: {},
     };
     this.unsubscriptions = [];
+    this.buttonSections = {};
+    this.buttons = {};
   }
 
   public onModeEnter(): void {
@@ -80,70 +111,16 @@ export default class ToolbarService extends PubSubService {
   }
 
   /**
-   * Registers an evaluate function with the specified name.
-   *
-   * @param name - The name of the evaluate function.
-   * @param handler - The evaluate function handler.
+   * Sets the default tool that will be activated whenever the primary tool is
+   * deactivated without activating another/different tool.
+   * @param interaction the interaction command that will set the default tool active
    */
-  public registerEvaluateFunction(name: string, handler: EvaluateFunction) {
-    this._evaluateFunction[name] = handler;
+  public setDefaultTool(interaction) {
+    this.defaultTool = interaction;
   }
 
-  /**
-   * Registers a service and its event to listen for updates and refreshes the toolbar state when the event is triggered.
-   * @param service - The service to register.
-   * @param event - The event to listen for.
-   */
-  public registerEventForToolbarUpdate(service, events) {
-    const { viewportGridService } = this._servicesManager.services;
-    const callback = () => {
-      const viewportId = viewportGridService.getActiveViewportId();
-      this.refreshToolbarState({ viewportId });
-    };
-
-    const unsubscriptions = events.map(event => {
-      if (service.subscribe) {
-        return service.subscribe(event, callback);
-      } else if (service.addEventListener) {
-        return service.addEventListener(event, callback);
-      }
-    });
-
-    unsubscriptions.forEach(unsub => this._serviceSubscriptions.push(unsub));
-  }
-
-  /**
-   * Removes buttons from the toolbar.
-   * @param buttonId - The button to be removed.
-   */
-  public removeButton(buttonId: string) {
-    if (this.state.buttons[buttonId]) {
-      delete this.state.buttons[buttonId];
-    }
-    this._broadcastEvent(this.EVENTS.TOOL_BAR_MODIFIED, {
-      ...this.state,
-    });
-  }
-
-  /**
-   * Adds buttons to the toolbar.
-   * @param buttons - The buttons to be added.
-   * @param replace - Flag indicating if any existing button with the same id as one being added should be replaced
-   */
-  public addButtons(buttons: Button[], replace: boolean = false): void {
-    buttons.forEach(button => {
-      if (replace || !this.state.buttons[button.id]) {
-        if (!button.props) {
-          button.props = {} as ButtonProps;
-        }
-
-        this.state.buttons[button.id] = button;
-      }
-    });
-
-    this._broadcastEvent(this.EVENTS.TOOL_BAR_MODIFIED, {
-      ...this.state,
-    });
+  public getDefaultTool() {
+    return this.defaultTool;
   }
 
   /**
@@ -153,278 +130,259 @@ export default class ToolbarService extends PubSubService {
    *    used for calling the specified interaction.  That is, the command is
    *    called with {...commandOptions,...options}
    */
-  public recordInteraction(
-    interaction,
-    options?: {
-      refreshProps: Record<string, unknown>;
-      [key: string]: unknown;
-    }
-  ) {
-    // if interaction is a string, we can assume it is the itemId
-    // and get the props to get the other properties
-    if (typeof interaction === 'string') {
-      interaction = this.getButtonProps(interaction);
-    }
-
-    const itemId = interaction.itemId ?? interaction.id;
-    interaction.itemId = itemId;
-
-    let commands = Array.isArray(interaction.commands)
-      ? interaction.commands
-      : [interaction.commands];
-
-    commands = commands.filter(Boolean);
-
-    if (!commands?.length) {
-      this.refreshToolbarState({
-        ...options?.refreshProps,
-        itemId,
-        interaction,
-      });
-
+  public recordInteraction(interaction, options?: Record<string, unknown>) {
+    if (!interaction) {
       return;
     }
+    const commandsManager = this._commandsManager;
+    const { groupId, itemId, commands, type } = interaction;
+    let { interactionType } = interaction;
 
-    const commandOptions = { ...options, ...interaction };
-
-    commands = commands.map(command => {
-      if (typeof command === 'function') {
-        return () => {
-          command({
-            ...commandOptions,
-            commandsManager: this._commandsManager,
-            servicesManager: this._servicesManager,
-          });
-        };
-      }
-
-      return command;
-    });
-
-    // if still no commands, return
-    commands = commands.filter(Boolean);
-
-    if (!commands.length) {
-      return;
+    // if not interaction type, assume the type can be used
+    if (!interactionType) {
+      interactionType = type;
     }
 
-    // Loop through commands and run them with the combined options
-    this._commandsManager.run(commands, commandOptions);
-
-    this.refreshToolbarState({
-      ...options?.refreshProps,
-      itemId,
-      interaction,
-    });
-  }
-
-  /**
-   * Consolidates the state of the toolbar after an interaction, it accepts
-   * props that get passed to the buttons
-   *
-   * @param refreshProps - The props that buttons need to get evaluated, they can be
-   * { viewportId, toolGroup} for cornerstoneTools.
-   *
-   * Todo: right now refreshToolbarState should be used in the context where
-   * we have access to the toolGroup and viewportId, but we should be able to
-   * pass the props to the toolbar service and it should be able to decide
-   * which buttons to evaluate based on the props
-   */
-  public refreshToolbarState(refreshProps) {
-    const buttons = this.state.buttons;
-    const evaluationResults = new Map();
-
-    const evaluateButtonProps = (button, props, refreshProps) => {
-      if (evaluationResults.has(button.id)) {
-        const { disabled, disabledText, className, isActive } = evaluationResults.get(button.id);
-        return { ...props, disabled, disabledText, className, isActive };
-      } else {
-        const evaluated = props.evaluate?.({ ...refreshProps, button });
-        const updatedProps = {
-          ...props,
-          ...evaluated,
-          disabled: evaluated?.disabled || false,
-          className: evaluated?.className || '',
-          isActive: evaluated?.isActive, // isActive will be undefined for buttons without this prop
-        };
-        evaluationResults.set(button.id, updatedProps);
-        return updatedProps;
+    switch (interactionType) {
+      case 'action': {
+        commandsManager.run(commands, options);
+        break;
       }
-    };
+      case 'tool': {
+        try {
+          const alternateInteraction =
+            this.state.primaryToolId === itemId &&
+            this.defaultTool?.itemId !== itemId &&
+            this.getDefaultTool();
+          if (alternateInteraction) {
+            // Allow toggling the mode off
+            return this.recordInteraction(alternateInteraction, options);
+          }
+          commandsManager.run(commands, options);
 
-    Object.values(buttons).forEach(button => {
-      const hasSection = (button.props as NestedButtonProps)?.buttonSection;
-
-      if (!hasSection) {
-        this.handleEvaluate(button.props);
-        const buttonProps = button.props as ButtonProps;
-
-        const updatedProps = evaluateButtonProps(button, buttonProps, refreshProps);
-        buttons[button.id] = {
-          ...button,
-          props: updatedProps,
-        };
-      } else {
-        let buttonProps = button.props as NestedButtonProps;
-        const { evaluate: groupEvaluate } = buttonProps;
-        const groupEvaluated =
-          typeof groupEvaluate === 'function'
-            ? groupEvaluate({ ...refreshProps, button })
-            : undefined;
-
-        buttonProps = {
-          ...buttonProps,
-          disabled: groupEvaluated?.disabled ?? buttonProps.disabled,
-          disabledText: groupEvaluated?.disabledText ?? buttonProps.disabledText,
-        };
-
-        const toolButtonIds = this.state.buttonSections[buttonProps.buttonSection];
-
-        if (!toolButtonIds) {
-          return;
+          // only set the primary tool if no error was thrown.
+          // if the itemId is not undefined use it; otherwise, set the first tool in
+          // the commands as the primary tool
+          this.state.primaryToolId = itemId || commands[0].commandOptions?.toolName;
+        } catch (error) {
+          console.warn(error);
         }
 
-        toolButtonIds.forEach(buttonId => {
-          const button = buttons[buttonId];
-          const updatedProps = evaluateButtonProps(button, button.props, refreshProps);
-          buttons[buttonId] = {
-            ...button,
-            props: updatedProps,
-          };
+        break;
+      }
+      case 'toggle': {
+        const { commands } = interaction;
+        let commandExecuted;
+
+        // only toggle if a command was executed
+        this.state.toggles[itemId] =
+          this.state.toggles[itemId] === undefined ? true : !this.state.toggles[itemId];
+
+        if (!commands) {
+          break;
+        }
+
+        commands.forEach(({ commandName, commandOptions, context }) => {
+          if (!commandOptions) {
+            commandOptions = {};
+          }
+
+          if (commandName) {
+            commandOptions.toggledState = this.state.toggles[itemId];
+
+            try {
+              commandsManager.runCommand(commandName, commandOptions, context);
+              commandExecuted = true;
+            } catch (error) {
+              console.warn(error);
+            }
+          }
         });
+
+        if (!commandExecuted) {
+          // If no command was executed, we need to toggle the state back
+          this.state.toggles[itemId] = !this.state.toggles[itemId];
+        }
+
+        break;
+      }
+      default:
+        throw new Error(`Invalid interaction type: ${interactionType}`);
+    }
+
+    // Todo: comment out for now
+    // Run command if there's one associated
+    //
+    // NOTE: Should probably just do this for tools as well?
+    // But would be nice if we could enforce at least the command name?
+    // let unsubscribe;
+    // if (commandName) {
+    //   unsubscribe = commandsManager.runCommand(commandName, commandOptions);
+    // }
+
+    // // Storing the unsubscribe for later resetting
+    // if (unsubscribe && typeof unsubscribe === 'function') {
+    //   if (this.unsubscriptions.indexOf(unsubscribe) === -1) {
+    //     this.unsubscriptions.push(unsubscribe);
+    //   }
+    // }
+
+    // Track last touched id for each group
+    if (groupId) {
+      this.state.groups[groupId] = itemId;
+    }
+
+    this._broadcastEvent(this.EVENTS.TOOL_BAR_STATE_MODIFIED, { ...this.state });
+  }
+
+  getButtons() {
+    return this.buttons;
+  }
+
+  getActiveTools() {
+    const activeTools = [this.state.primaryToolId];
+    Object.keys(this.state.toggles).forEach(key => {
+      if (this.state.toggles[key]) {
+        activeTools.push(key);
       }
     });
-
-    this.setButtons(buttons);
-    return this.state;
+    return activeTools;
   }
 
-  /**
-   * Sets the buttons for the toolbar, don't use this method to record an
-   * interaction, since it doesn't update the state of the buttons, use
-   * this if you know the buttons you want to set and you want to set them
-   * all at once.
-   * @param buttons - The buttons to set.
-   */
-  public setButtons(buttons) {
-    this.state.buttons = buttons;
+  getActivePrimaryTool() {
+    return this.state.primaryToolId;
+  }
+
+  /** Sets the toggle state of a button to the isToggled state */
+  public setToggled(id: string, isToggled: boolean): void {
+    if (isToggled) {
+      this.state.toggles[id] = true;
+    } else {
+      delete this.state.toggles[id];
+    }
+  }
+
+  setButton(id, button) {
+    if (this.buttons[id]) {
+      this.buttons[id] = merge(this.buttons[id], button);
+      this._broadcastEvent(this.EVENTS.TOOL_BAR_MODIFIED, {
+        buttons: this.buttons,
+        button: this.buttons[id],
+        buttonSections: this.buttonSections,
+      });
+    }
+  }
+
+  public getButton(id: string): Button {
+    return this.buttons[id];
+  }
+
+  /** Gets a nested button, found in the items/props for the children */
+  public getNestedButton(id: string): Button {
+    if (this.buttons[id]) {
+      return this.buttons[id];
+    }
+    for (const buttonId of Object.keys(this.buttons)) {
+      const { primary, items } = this.buttons[buttonId].props || {};
+      if (primary?.id === id) {
+        return primary;
+      }
+      const found = items?.find(childButton => childButton.id === id);
+      if (found) {
+        return found;
+      }
+    }
+  }
+
+  setButtons(buttons) {
+    this.buttons = buttons;
     this._broadcastEvent(this.EVENTS.TOOL_BAR_MODIFIED, {
-      buttons: this.state.buttons,
-      buttonSections: this.state.buttonSections,
+      buttons: this.buttons,
+      buttonSections: this.buttonSections,
     });
   }
 
-  /**
-   * Retrieves a button by its ID.
-   * @param id - The ID of the button to retrieve.
-   * @returns The button with the specified ID.
-   */
-  public getButton(id: string): Button {
-    return this.state.buttons[id];
-  }
+  _buttonTypes() {
+    const buttonTypes = {};
+    const registeredToolbarModules = this.extensionManager.modules['toolbarModule'];
 
-  /**
-   * Retrieves the buttons from the toolbar service.
-   * @returns An array of buttons.
-   */
-  public getButtons() {
-    return this.state.buttons;
-  }
-
-  /**
-   * Retrieves the button properties for the specified button ID.
-   * It prioritizes nested buttons over regular buttons if the ID is found
-   * in both.
-   *
-   * @param id - The ID of the button.
-   * @returns The button properties.
-   */
-  public getButtonProps(id: string): ButtonProps {
-    // This should be checked after we checked the nested buttons, since
-    // we are checking based on the ids, the nested objects are higher priority
-    // and more specific
-    if (this.state.buttons[id]) {
-      return this.state.buttons[id].props as ButtonProps;
-    }
-  }
-
-  _getButtonUITypes() {
-    const registeredToolbarModules = this._extensionManager.modules['toolbarModule'];
-
-    if (!Array.isArray(registeredToolbarModules)) {
-      return {};
-    }
-
-    return registeredToolbarModules.reduce((buttonTypes, toolbarModule) => {
-      toolbarModule.module.forEach(def => {
-        buttonTypes[def.name] = def;
-      });
-
-      return buttonTypes;
-    }, {});
-  }
-
-  /**
-   * Creates a button section with the specified key and buttons.
-   * Buttons already in the section (i.e. with the same ids) will NOT be added twice.
-   * @param {string} key - The key of the button section.
-   * @param {Array} buttons - The buttons to be added to the section.
-   */
-  createButtonSection(key, buttons) {
-    if (this.state.buttonSections[key]) {
-      this.state.buttonSections[key].push(
-        ...buttons.filter(
-          button => !this.state.buttonSections[key].find(sectionButton => sectionButton === button)
-        )
+    if (Array.isArray(registeredToolbarModules) && registeredToolbarModules.length) {
+      registeredToolbarModules.forEach(toolbarModule =>
+        toolbarModule.module.forEach(def => {
+          buttonTypes[def.name] = def;
+        })
       );
-    } else {
-      this.state.buttonSections[key] = buttons;
     }
-    this._broadcastEvent(this.EVENTS.TOOL_BAR_MODIFIED, { ...this.state });
+
+    return buttonTypes;
+  }
+
+  createButtonSection(key, buttons) {
+    // Maybe do this mapping at time of return, instead of time of create
+    // Props check important for validation here...
+
+    this.buttonSections[key] = buttons;
+    this._broadcastEvent(this.EVENTS.TOOL_BAR_MODIFIED, {});
   }
 
   /**
-   * Retrieves the button section with the specified sectionId.
    *
-   * @param sectionId - The ID of the button section to retrieve.
-   * @param props - Optional additional properties for mapping the button to display.
-   * @returns An array of buttons in the specified section, mapped to their display representation.
+   * Finds a button section by it's name/tool group id, then maps the list of string name
+   * identifiers to schema/values that can be used to render the buttons.
+   *
+   * @param toolGroupId - the tool group id
+   * @param props - optional properties to apply to every button of the section
+   * @param defaultToolGroupId - the fallback section to return if the given toolGroupId section is not available
    */
-  getButtonSection(sectionId: string, props?: Record<string, unknown>) {
-    const buttonSectionIds = this.state.buttonSections[sectionId];
+  getButtonSection(
+    toolGroupId: string,
+    props?: Record<string, unknown>,
+    defaultToolGroupId = 'primary'
+  ) {
+    const buttonSectionIds =
+      this.buttonSections[toolGroupId] || this.buttonSections[defaultToolGroupId];
+    const buttonsInSection = [];
 
-    return (
-      buttonSectionIds?.map(btnId => {
-        const btn = this.state.buttons[btnId];
-        return this._mapButtonToDisplay(btn, props);
-      }) || []
-    );
-  }
+    if (buttonSectionIds && buttonSectionIds.length !== 0) {
+      buttonSectionIds.forEach(btnId => {
+        const btn = this.buttons[btnId];
+        const metadata = {};
+        const mappedBtn = this._mapButtonToDisplay(btn, toolGroupId, metadata, props);
 
-  getButtonPropsInButtonSection(sectionId: string) {
-    const buttonSectionIds = this.state.buttonSections[sectionId];
+        buttonsInSection.push(mappedBtn);
+      });
+    }
 
-    return buttonSectionIds?.map(btnId => this.getButtonProps(btnId)) || [];
+    return buttonsInSection;
   }
 
   /**
-   * Retrieves the tool name for a given button.
-   * @param button - The button object.
-   * @returns The tool name associated with the button.
+   *
+   * @param {object[]} buttons
+   * @param {string} buttons[].id
    */
-  getToolNameForButton(button) {
-    const { props } = button;
+  addButtons(buttons) {
+    buttons.forEach(button => {
+      if (!this.buttons[button.id]) {
+        this.buttons[button.id] = button;
+      }
+    });
+    this._setTogglesForButtonItems(buttons);
 
-    const commands = props?.commands || button.commands;
-    const commandsArray = Array.isArray(commands) ? commands : [commands];
-    const firstCommand = commandsArray[0];
+    this._broadcastEvent(this.EVENTS.TOOL_BAR_MODIFIED, {});
+  }
 
-    if (firstCommand?.commandOptions) {
-      return firstCommand.commandOptions.toolName ?? props?.id ?? button.id;
+  _setTogglesForButtonItems(buttons) {
+    if (!buttons) {
+      return;
     }
 
-    // use id as a fallback for toolName
-    return props?.id ?? button.id;
+    buttons.forEach(buttonItem => {
+      if (buttonItem.type === 'toggle') {
+        this.setToggled(buttonItem.id, buttonItem.isActive);
+      }
+      this._setTogglesForButtonItems(buttonItem.props?.items);
+    });
   }
 
   /**
@@ -434,212 +392,26 @@ export default class ToolbarService extends PubSubService {
    * @param {*} metadata
    * @param {*} props - Props set by the Viewer layer
    */
-  _mapButtonToDisplay(btn: Button, props: Record<string, unknown>) {
+  _mapButtonToDisplay(btn, btnSection, metadata, props) {
     if (!btn) {
       return;
     }
 
-    const { id, uiType } = btn;
-    const { groupId } = btn.props as NestedButtonProps;
-
-    const buttonTypes = this._getButtonUITypes();
-
-    const buttonType = buttonTypes[uiType];
-
-    if (!btn.component) {
-      btn.component = buttonType.defaultComponent;
-    }
+    const { id, type, component } = btn;
+    const buttonType = this._buttonTypes()[type];
 
     if (!buttonType) {
       return;
     }
 
-    !groupId ? this.handleEvaluate(btn.props) : this.handleEvaluateNested(btn.props);
-
-    const { id: buttonId, props: componentProps } = btn;
-
-    const createEnhancedOptions = (options, itemId) => {
-      const optionsToUse = Array.isArray(options) ? options : [options];
-      const toolProps = this.getButtonProps(itemId);
-
-      return optionsToUse.map(option => {
-        if (typeof option.optionComponent === 'function') {
-          return option;
-        }
-
-        return {
-          ...option,
-          onChange: value => {
-            // Update the option's value for UI
-            option.value = value;
-
-            const cmds = Array.isArray(option.commands) ? option.commands : [option.commands];
-
-            // Find the parent button and update its options
-            if (toolProps && toolProps.options) {
-              // Find the option in the button's options array and update its value
-              const optionIndex = toolProps.options.findIndex(opt => opt.id === option.id);
-              if (optionIndex !== -1) {
-                toolProps.options[optionIndex].value = value;
-              }
-            }
-
-            cmds.forEach(command => {
-              const commandOptions = {
-                ...option,
-                value,
-                options: toolProps.options,
-                servicesManager: this._servicesManager,
-                commandsManager: this._commandsManager,
-              };
-
-              this._commandsManager.run(command, commandOptions);
-            });
-
-            // Notify that toolbar state has been modified
-            this._broadcastEvent(EVENTS.TOOL_BAR_STATE_MODIFIED, {
-              buttons: this.state.buttons,
-              buttonSections: this.state.buttonSections,
-            });
-          },
-        };
-      });
-    };
-
-    if ((componentProps as NestedButtonProps)?.items?.length) {
-      const { items = [] } = componentProps as NestedButtonProps;
-
-      items.forEach(item => {
-        if (!item.options) {
-          return;
-        }
-        item.options = createEnhancedOptions(item.options, item.id);
-      });
-    } else if ((componentProps as ButtonProps).options?.length) {
-      (componentProps as ButtonProps).options = createEnhancedOptions(
-        (componentProps as ButtonProps).options,
-        buttonId
-      );
-    } else if ((componentProps as ButtonProps).optionComponent) {
-      (componentProps as ButtonProps).optionComponent = options.optionComponent;
-    }
-
     return {
       id,
-      Component: btn.component,
-      componentProps: Object.assign({ id }, btn.props, props),
+      Component: component || buttonType.defaultComponent,
+      componentProps: Object.assign({}, btn.props, props),
     };
   }
 
-  handleEvaluateNested = props => {
-    const { buttonSection } = props;
-
-    if (!buttonSection) {
-      return;
-    }
-
-    const toolbarButtons = this.getButtonSection(buttonSection);
-
-    if (!toolbarButtons?.length) {
-      return;
-    }
-
-    toolbarButtons.forEach(button => {
-      this.handleEvaluate(button.componentProps);
-    });
-  };
-
-  handleEvaluate = props => {
-    const { evaluate, options } = props;
-
-    if (typeof options === 'string') {
-      // get the custom option component from the extension manager and set it as the optionComponent
-      const buttonTypes = this._getButtonUITypes();
-      const optionComponent = buttonTypes[options]?.defaultComponent;
-      props.options = optionComponent;
-    }
-
-    if (typeof evaluate === 'function') {
-      return;
-    }
-
-    if (Array.isArray(evaluate)) {
-      const evaluators = evaluate.map(evaluator => {
-        const isObject = typeof evaluator === 'object';
-
-        const evaluatorName = isObject ? evaluator.name : evaluator;
-
-        const evaluateFunction = this._evaluateFunction[evaluatorName];
-
-        if (!evaluateFunction) {
-          throw new Error(
-            `Evaluate function not found for name: ${evaluatorName}, you can register an evaluate function with the getToolbarModule in your extensions`
-          );
-        }
-
-        if (isObject) {
-          return args => evaluateFunction({ ...args, ...evaluator });
-        }
-
-        return evaluateFunction;
-      });
-
-      props.evaluate = args => {
-        const results = evaluators.map(evaluator => evaluator(args)).filter(Boolean);
-
-        // had at least one disabled button, so we need to disable the button
-        const hasDisabledButton = results?.some(result => result.disabled);
-
-        const mergedResult = results.reduce((acc, result) => {
-          return {
-            ...acc,
-            ...result,
-          };
-        }, {});
-
-        if (hasDisabledButton) {
-          mergedResult.disabled = true;
-        }
-
-        return mergedResult;
-      };
-
-      return;
-    }
-
-    if (typeof evaluate === 'string') {
-      const evaluateFunction = this._evaluateFunction[evaluate];
-
-      if (evaluateFunction) {
-        props.evaluate = evaluateFunction;
-        return;
-      }
-
-      throw new Error(
-        `Evaluate function not found for name: ${evaluate}, you can register an evaluate function with the getToolbarModule in your extensions`
-      );
-    }
-
-    if (typeof evaluate === 'object') {
-      const { name, ...options } = evaluate;
-      const evaluateFunction = this._evaluateFunction[name];
-      if (evaluateFunction) {
-        props.evaluate = args => evaluateFunction({ ...args, ...options });
-        return;
-      }
-
-      throw new Error(
-        `Evaluate function not found for name: ${name}, you can register an evaluate function with the getToolbarModule in your extensions`
-      );
-    }
-  };
-
   getButtonComponentForUIType(uiType: string) {
-    return uiType ? (this._getButtonUITypes()[uiType]?.defaultComponent ?? null) : null;
-  }
-
-  clearButtonSection(buttonSection: string) {
-    this.state.buttonSections[buttonSection] = [];
-    this._broadcastEvent(this.EVENTS.TOOL_BAR_MODIFIED, { ...this.state });
+    return uiType ? this._buttonTypes()[uiType]?.defaultComponent ?? null : null;
   }
 }

@@ -1,78 +1,39 @@
-import { ToolbarButton as ToolbarButtonLegacy } from '@ohif/ui';
-import { ToolButton, utils } from '@ohif/ui-next';
-
+import ToolbarDivider from './Toolbar/ToolbarDivider';
 import ToolbarLayoutSelectorWithServices from './Toolbar/ToolbarLayoutSelector';
+import ToolbarSplitButtonWithServices from './Toolbar/ToolbarSplitButtonWithServices';
+import ToolbarButtonWithServices from './Toolbar/ToolbarButtonWithServices';
 
-// legacy
-import ToolbarDividerLegacy from './Toolbar/ToolbarDivider';
-import ToolbarSplitButtonWithServicesLegacy from './Toolbar/ToolbarSplitButtonWithServices';
-import ToolbarButtonGroupWithServicesLegacy from './Toolbar/ToolbarButtonGroupWithServices';
-import { ProgressDropdownWithService } from './Components/ProgressDropdownWithService';
-
-// new
-import ToolButtonListWrapper from './Toolbar/ToolButtonListWrapper';
-import { ToolBoxButtonGroupWrapper, ToolBoxButtonWrapper } from './Toolbar/ToolBoxWrapper';
-
-export default function getToolbarModule({ commandsManager, servicesManager }: withAppTypes) {
-  const { cineService } = servicesManager.services;
+export default function getToolbarModule({ commandsManager, servicesManager }) {
   return [
-    // new
-    {
-      name: 'ohif.toolButton',
-      defaultComponent: ToolButton,
-    },
-    {
-      name: 'ohif.toolButtonList',
-      defaultComponent: ToolButtonListWrapper,
-    },
-    {
-      name: 'ohif.toolBoxButtonGroup',
-      defaultComponent: ToolBoxButtonGroupWrapper,
-    },
-    {
-      name: 'ohif.toolBoxButton',
-      defaultComponent: ToolBoxButtonWrapper,
-    },
-    // legacy will get removed in the future
-    // legacy will get removed in the future
-    // legacy will get removed in the future
-    // legacy will get removed in the future
-    // legacy will get removed in the future
-    // legacy will get removed in the future
-    {
-      name: 'ohif.radioGroup',
-      defaultComponent: ToolbarButtonLegacy,
-    },
-    {
-      name: 'ohif.buttonGroup',
-      defaultComponent: ToolbarButtonGroupWithServicesLegacy,
-    },
     {
       name: 'ohif.divider',
-      defaultComponent: ToolbarDividerLegacy,
+      defaultComponent: ToolbarDivider,
+      clickHandler: () => {},
+    },
+    {
+      name: 'ohif.action',
+      defaultComponent: ToolbarButtonWithServices,
+      clickHandler: () => {},
+    },
+    {
+      name: 'ohif.radioGroup',
+      defaultComponent: ToolbarButtonWithServices,
+      clickHandler: () => {},
     },
     {
       name: 'ohif.splitButton',
-      defaultComponent: ToolbarSplitButtonWithServicesLegacy,
+      defaultComponent: ToolbarSplitButtonWithServices,
+      clickHandler: () => {},
     },
-    // others
     {
       name: 'ohif.layoutSelector',
-      defaultComponent: props =>
-        ToolbarLayoutSelectorWithServices({ ...props, commandsManager, servicesManager }),
+      defaultComponent: ToolbarLayoutSelectorWithServices,
+      clickHandler: (evt, clickedBtn, btnSectionName) => {},
     },
     {
-      name: 'ohif.progressDropdown',
-      defaultComponent: ProgressDropdownWithService,
-    },
-    {
-      name: 'evaluate.cine',
-      evaluate: () => {
-        const isToggled = cineService.getState().isCineEnabled;
-        return {
-          className: utils.getToggledClassName(isToggled),
-        };
-      },
+      name: 'ohif.toggle',
+      defaultComponent: ToolbarButtonWithServices,
+      clickHandler: () => {},
     },
   ];
 }
