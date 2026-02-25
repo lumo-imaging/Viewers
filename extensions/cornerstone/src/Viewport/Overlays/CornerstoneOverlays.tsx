@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import ViewportImageScrollbar from './ViewportImageScrollbar';
 import CustomizableViewportOverlay from './CustomizableViewportOverlay';
@@ -7,7 +7,7 @@ import ViewportImageSliceLoadingIndicator from './ViewportImageSliceLoadingIndic
 
 function CornerstoneOverlays(props: withAppTypes) {
   const { viewportId, element, scrollbarHeight, servicesManager } = props;
-  const { cornerstoneViewportService } = servicesManager.services;
+  const { cornerstoneViewportService, displaySetService } = servicesManager.services;
   const [imageSliceData, setImageSliceData] = useState({
     imageIndex: 0,
     numberOfSlices: 0,
@@ -30,6 +30,21 @@ function CornerstoneOverlays(props: withAppTypes) {
       unsubscribe();
     };
   }, [viewportId]);
+
+  const isHighRes = useMemo(() => {
+    if (!viewportData?.data?.length) {
+      return false;
+    }
+    return viewportData.data.some(datum => {
+      const ds = displaySetService.getDisplaySetByUID(datum.displaySetInstanceUID);
+      const imageType = ds?.instances?.[0]?.ImageType ?? ds?.instance?.ImageType;
+      if (!imageType) {
+        return false;
+      }
+      const values = Array.isArray(imageType) ? imageType : String(imageType).split('\\');
+      return values.some(v => v.trim().toUpperCase() === 'HIGH');
+    });
+  }, [viewportData, displaySetService]);
 
   if (!element) {
     return null;
@@ -75,6 +90,15 @@ function CornerstoneOverlays(props: withAppTypes) {
         servicesManager={servicesManager}
         viewportId={viewportId}
       />
+
+      {isHighRes && (
+        <div
+          className="absolute right-4 top-2 z-10 pointer-events-none select-none rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wide"
+          style={{ background: 'rgba(250, 204, 21, 0.85)', color: '#1a1a1a' }}
+        >
+          High Res
+        </div>
+      )}
     </div>
   );
 }

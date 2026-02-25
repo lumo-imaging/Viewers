@@ -708,7 +708,7 @@ const toolbarButtons: Button[] = [
     id: 'switchToHighRes',
     uiType: 'ohif.toolButton',
     props: {
-      icon: 'next-arrow',
+      icon: 'tool-magnify',
       label: 'Load High Quality',
       tooltip: 'Switch from preview to the high-resolution series',
       commands: {

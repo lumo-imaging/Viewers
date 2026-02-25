@@ -25,6 +25,8 @@ window.config = {
     // above, the number of requests can be go a lot higher.
     prefetch: 25,
   },
+  // Increase cache size to 3 GB to accommodate high-resolution DICOM series
+  maxCacheSize: 3 * 1024 * 1024 * 1024,
   // filterQueryParam: false,
   // Defines multi-monitor layouts
   multimonitor: [

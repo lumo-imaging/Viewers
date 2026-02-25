@@ -7,6 +7,8 @@ import {
   Types as CoreTypes,
   BaseVolumeViewport,
   getRenderingEngines,
+  cache as cs3DCache,
+  imageLoadPoolManager,
 } from '@cornerstonejs/core';
 import {
   ToolGroupManager,
@@ -143,6 +145,10 @@ function commandsModule({
       segmentIndex: activeSegmentIndex,
     };
   }
+
+  // Stores the cleanup fn for the auto-revert scroll listener when HIGH res is active.
+  // Cleared whenever the user manually triggers another swap or the listener fires.
+  let _highResScrollCleanup: (() => void) | null = null;
 
   const actions = {
     jumpToMeasurementViewport: ({ annotationUID, measurement }) => {
@@ -1802,6 +1808,10 @@ function commandsModule({
       viewportGridService.setDisplaySetsForViewports(viewportsToUpdate);
     },
     switchToHighRes: () => {
+      // Clean up any pending auto-revert listener from a previous HIGH-res load
+      _highResScrollCleanup?.();
+      _highResScrollCleanup = null;
+
       const viewportId = viewportGridService.getActiveViewportId();
       const displaySetUIDs = viewportGridService.getDisplaySetsUIDsForViewport(viewportId);
 
@@ -1866,10 +1876,11 @@ function commandsModule({
         return;
       }
 
-      // Find the closest matching slice in the target series by ImagePositionPatient
+      // ── 1. Find current frame index from the live Cornerstone viewport ──────
       const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
       const currentIndex = viewport?.getCurrentImageIdIndex?.() ?? 0;
 
+      // ── 2. Compute best matching frame in target series ──────────────────────
       const sourceInstances = sourceDisplaySet.instances ?? [];
       const targetInstances = targetDisplaySet.instances ?? [];
       const currentInstance = sourceInstances[currentIndex];
@@ -1891,11 +1902,37 @@ function commandsModule({
           }
         });
       } else if (sourceInstances.length > 1 && targetInstances.length > 1) {
-        // Fallback: proportional mapping when no position data available
         const ratio = currentIndex / (sourceInstances.length - 1);
         targetIndex = Math.round(ratio * (targetInstances.length - 1));
       }
 
+      // ── 3. Pre-seed positionPresentationStore for the target display set ─────
+      // CornerstoneViewportService checks positionPresentation.viewReference.referencedImageId
+      // BEFORE initialImageOptions. If the target series was previously viewed, its old
+      // cached position would override targetIndex. We update the cache with the correct
+      // referencedImageId so the right frame is shown after the swap.
+      const targetImageId = (targetDisplaySet.imageIds as string[] | undefined)?.[targetIndex];
+      const viewportState = viewportGridService.getViewportState(viewportId);
+      const currentPresentationId =
+        viewportState?.viewportOptions?.presentationIds?.positionPresentationId;
+      if (currentPresentationId && targetImageId) {
+        const targetPresentationId = currentPresentationId.replace(
+          sourceDisplaySet.displaySetInstanceUID,
+          targetDisplaySet.displaySetInstanceUID
+        );
+        const { positionPresentationStore, setPositionPresentation } =
+          usePositionPresentationStore.getState();
+        const sourcePres = positionPresentationStore[currentPresentationId];
+        setPositionPresentation(targetPresentationId, {
+          viewportType: sourcePres?.viewportType ?? 'stack',
+          viewReference: { referencedImageId: targetImageId },
+          viewPresentation: sourcePres?.viewPresentation,
+          initialImageIndex: targetIndex,
+          viewportId,
+        });
+      }
+
+      // ── 4. Stop cine ─────────────────────────────────────────────────────────
       const cineState = cineService.getState();
       const currentCineState = cineState.cines?.[viewportId];
       cineService.setCine({
@@ -1904,6 +1941,7 @@ function commandsModule({
         isPlaying: false,
       });
 
+      // ── 5. Swap display set in viewport ──────────────────────────────────────
       viewportGridService.setDisplaySetsForViewports([
         {
           viewportId,
@@ -1913,13 +1951,203 @@ function commandsModule({
               : uid
           ),
           viewportOptions: {
-            initialImageOptions: {
-              index: targetIndex,
-              useOnce: true,
-            },
+            initialImageOptions: { index: targetIndex, useOnce: true },
           },
         },
       ]);
+
+      // ── 6. Evict source series from cache to free memory for the target ───────
+      setTimeout(() => {
+        const sourceImageIds: string[] = (sourceDisplaySet.imageIds as string[]) ?? [];
+        sourceImageIds.forEach(imageId => {
+          try {
+            cs3DCache.removeImageLoadObject(imageId);
+          } catch {
+            // image was not in cache
+          }
+        });
+      }, 500);
+
+      // ── 7. Register PRE_STACK_NEW_IMAGE listener to auto-revert HIGH→LOW ─────────
+      // PRE_STACK_NEW_IMAGE fires inside setImageIdIndex, BEFORE the image load
+      // is queued — for every navigation method (wheel, keyboard, scrollbar, API).
+      // The listener stays active through the entire HIGH→LOW transition (not just
+      // the first scroll tick) because setDisplaySetsForViewports is an async React
+      // state update — the HIGH viewport stays live for ~50-200ms after the call.
+      // Every PRE_STACK_NEW_IMAGE fire during this window cancels the load request.
+      // The _swapInitiated flag ensures the full swap logic only runs once.
+      // The listener is removed only after VIEWPORT_DATA_CHANGED confirms the LOW
+      // viewport is live — the only reliable signal that the HIGH viewport is gone.
+      if (targetImageType === 'HIGH') {
+        const element = viewport?.element;
+        if (element) {
+          let _swapInitiated = false;
+          let _vdcUnsubscribe: (() => void) | null = null;
+
+          const onPreStackNewImage = (event: Event) => {
+            // ── Always: cancel load requests for this HIGH frame ────────────────
+            // This runs on EVERY scroll tick during the transition, not just the first.
+            const highImageIds: string[] = (targetDisplaySet.imageIds as string[]) ?? [];
+            const highImageIdSet = new Set(highImageIds);
+            highImageIds.forEach(imageId => {
+              try { cs3DCache.removeImageLoadObject(imageId); } catch { /* not cached */ }
+            });
+            imageLoadPoolManager.filterRequests(
+              details =>
+                !highImageIdSet.has(
+                  (details.additionalDetails as { imageId?: string })?.imageId
+                )
+            );
+            // Second pass: catches any addRequest call queued after triggerEvent returns
+            setTimeout(() => {
+              imageLoadPoolManager.filterRequests(
+                details =>
+                  !highImageIdSet.has(
+                    (details.additionalDetails as { imageId?: string })?.imageId
+                  )
+              );
+            }, 0);
+
+            // ── First fire only: trigger the swap ──────────────────────────────
+            if (_swapInitiated) return;
+            _swapInitiated = true;
+
+            // Get the index the user is navigating TO from the event detail
+            const detail = (event as CustomEvent).detail ?? {};
+            const highIndex =
+              detail.imageIdIndex ??
+              detail.newImageIdIndex ??
+              cornerstoneViewportService
+                .getCornerstoneViewport(viewportId)
+                ?.getCurrentImageIdIndex?.() ??
+              0;
+
+            // Compute matching LOW frame by IPP / proportional fallback
+            const highInstances = targetDisplaySet.instances ?? [];
+            const lowInstances = sourceDisplaySet.instances ?? [];
+            const highIPP = highInstances[highIndex]?.ImagePositionPatient;
+
+            let revertIndex = 0;
+            if (highIPP && Array.isArray(highIPP) && lowInstances.length) {
+              const [cx, cy, cz] = (highIPP as number[]).map(Number);
+              let minDist = Infinity;
+              lowInstances.forEach((inst, idx) => {
+                const ipp = inst?.ImagePositionPatient;
+                if (ipp && Array.isArray(ipp)) {
+                  const [tx, ty, tz] = (ipp as number[]).map(Number);
+                  const d = Math.sqrt((tx - cx) ** 2 + (ty - cy) ** 2 + (tz - cz) ** 2);
+                  if (d < minDist) { minDist = d; revertIndex = idx; }
+                }
+              });
+            } else if (highInstances.length > 1 && lowInstances.length > 1) {
+              revertIndex = Math.round(
+                (highIndex / (highInstances.length - 1)) * (lowInstances.length - 1)
+              );
+            }
+
+            // Pre-seed positionPresentationStore for LOW so the right frame is shown
+            const revertImageId =
+              (sourceDisplaySet.imageIds as string[] | undefined)?.[revertIndex];
+            const highViewportState = viewportGridService.getViewportState(viewportId);
+            const highPresentationId =
+              highViewportState?.viewportOptions?.presentationIds?.positionPresentationId;
+            if (highPresentationId && revertImageId) {
+              const lowPresentationId = highPresentationId.replace(
+                targetDisplaySet.displaySetInstanceUID,
+                sourceDisplaySet.displaySetInstanceUID
+              );
+              const { positionPresentationStore, setPositionPresentation } =
+                usePositionPresentationStore.getState();
+              const highPres = positionPresentationStore[highPresentationId];
+              setPositionPresentation(lowPresentationId, {
+                viewportType: highPres?.viewportType ?? 'stack',
+                viewReference: { referencedImageId: revertImageId },
+                viewPresentation: highPres?.viewPresentation,
+                initialImageIndex: revertIndex,
+                viewportId,
+              });
+            }
+
+            // Stop cine
+            const cs2 = cineService.getState();
+            const cs2c = cs2.cines?.[viewportId];
+            cineService.setCine({
+              id: viewportId,
+              frameRate: cs2c?.frameRate ?? cs2.default?.frameRate ?? 24,
+              isPlaying: false,
+            });
+
+            // Swap HIGH → LOW (async React state update)
+            const currentHighUIDs = viewportGridService.getDisplaySetsUIDsForViewport(viewportId);
+            viewportGridService.setDisplaySetsForViewports([
+              {
+                viewportId,
+                displaySetInstanceUIDs: currentHighUIDs.map(uid =>
+                  uid === targetDisplaySet.displaySetInstanceUID
+                    ? sourceDisplaySet.displaySetInstanceUID
+                    : uid
+                ),
+                viewportOptions: {
+                  initialImageOptions: { index: revertIndex, useOnce: true },
+                },
+              },
+            ]);
+
+            // Remove the navigation-blocker listener once the LOW viewport is live.
+            // VIEWPORT_DATA_CHANGED fires after Cornerstone applies the new display set
+            // (after async React re-render + setViewportData) — the only reliable signal
+            // that the HIGH viewport is gone and normal navigation can resume.
+            const { unsubscribe } = cornerstoneViewportService.subscribe(
+              cornerstoneViewportService.EVENTS.VIEWPORT_DATA_CHANGED,
+              ({ viewportId: vId }) => {
+                if (vId !== viewportId) return;
+                const activeUIDs = viewportGridService.getDisplaySetsUIDsForViewport(viewportId);
+                if (!activeUIDs?.includes(targetDisplaySet.displaySetInstanceUID)) {
+                  // LOW is now the active series — safe to unblock navigation
+                  element.removeEventListener(
+                    CoreEnums.Events.PRE_STACK_NEW_IMAGE,
+                    onPreStackNewImage
+                  );
+                  _highResScrollCleanup = null;
+                  _vdcUnsubscribe = null;
+                  unsubscribe();
+                }
+              }
+            );
+            _vdcUnsubscribe = unsubscribe;
+          };
+
+          // Gate: wait for the first IMAGE_RENDERED before arming the listener.
+          // All setup-related setImageIdIndex calls (setStack + setPresentations)
+          // fire BEFORE IMAGE_RENDERED, so arming after first render guarantees
+          // only genuine user navigation triggers the auto-revert.
+          const onFirstRender = () => {
+            element.removeEventListener(CoreEnums.Events.IMAGE_RENDERED, onFirstRender);
+
+            // Cancel any prefetch requests for the HIGH series immediately after first render.
+            // StackPrefetch queues nearby-frame requests right after IMAGE_RENDERED;
+            // for large HIGH-res images even 2–3 prefetched frames can exceed cache limits.
+            const highImageIdSet = new Set((targetDisplaySet.imageIds as string[]) ?? []);
+            imageLoadPoolManager.filterRequests(
+              details =>
+                details.type !== 'prefetch' ||
+                !highImageIdSet.has(
+                  (details.additionalDetails as { imageId?: string })?.imageId
+                )
+            );
+
+            element.addEventListener(CoreEnums.Events.PRE_STACK_NEW_IMAGE, onPreStackNewImage);
+          };
+
+          element.addEventListener(CoreEnums.Events.IMAGE_RENDERED, onFirstRender);
+          _highResScrollCleanup = () => {
+            element.removeEventListener(CoreEnums.Events.IMAGE_RENDERED, onFirstRender);
+            element.removeEventListener(CoreEnums.Events.PRE_STACK_NEW_IMAGE, onPreStackNewImage);
+            _vdcUnsubscribe?.();
+            _vdcUnsubscribe = null;
+          };
+        }
+      }
     },
     undo: () => {
       DefaultHistoryMemo.undo();
