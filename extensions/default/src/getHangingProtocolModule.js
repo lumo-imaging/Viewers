@@ -2,6 +2,7 @@ import { hpMN, hpMN8 } from './hangingprotocols/hpMNGrid';
 import hpMNCompare from './hangingprotocols/hpCompare';
 import hpMammography from './hangingprotocols/hpMammo';
 import hpScale from './hangingprotocols/hpScale';
+import hpTemporalComparison from './hangingprotocols/hpTemporalComparison';
 
 const defaultProtocol = {
   id: 'default',
@@ -148,6 +149,10 @@ function getHangingProtocolModule() {
     {
       name: hpMN8.id,
       protocol: hpMN8,
+    },
+    {
+      name: hpTemporalComparison.id,
+      protocol: hpTemporalComparison,
     },
   ];
 }

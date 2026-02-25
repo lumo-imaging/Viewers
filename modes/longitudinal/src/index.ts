@@ -82,8 +82,14 @@ function modeFactory({ modeConfiguration }) {
      * Lifecycle hooks
      */
     onModeEnter: function ({ servicesManager, extensionManager, commandsManager }: withAppTypes) {
-      const { measurementService, toolbarService, toolGroupService, customizationService } =
-        servicesManager.services;
+      const {
+        measurementService,
+        toolbarService,
+        toolGroupService,
+        customizationService,
+        syncGroupService,
+        cornerstoneViewportService,
+      } = servicesManager.services;
 
       measurementService.clearMeasurements();
 
@@ -168,7 +174,37 @@ function modeFactory({ modeConfiguration }) {
         'panelSegmentation.disableEditing': {
           $set: true,
         },
+        autoCineModalities: {
+          $set: [],
+        },
       });
+
+      // Explicitly wire scroll and zoom/pan sync for the temporal comparison viewports.
+      // The HP-level syncGroups declaration is not reliably applied through the
+      // setPublicViewportOptions → enableElement chain in CornerstoneViewportService,
+      // so we register the synchronizers here after each viewport's display set loads.
+      const TEMPORAL_SYNC_GROUPS = [
+        { type: 'imageslice', id: 'temporal-scroll', source: true, target: true },
+        { type: 'zoompan', id: 'temporal-zoompan', source: true, target: true },
+      ];
+      const TEMPORAL_IDS = new Set(['temporal-left', 'temporal-right']);
+
+      _activatePanelTriggersSubscriptions.push(
+        cornerstoneViewportService.subscribe(
+          cornerstoneViewportService.EVENTS.VIEWPORT_DATA_CHANGED,
+          ({ viewportId }) => {
+            if (!TEMPORAL_IDS.has(viewportId)) return;
+            const viewportInfo = cornerstoneViewportService.getViewportInfo(viewportId);
+            const renderingEngineId = viewportInfo?.getRenderingEngineId();
+            if (!renderingEngineId) return;
+            syncGroupService.addViewportToSyncGroup(
+              viewportId,
+              renderingEngineId,
+              TEMPORAL_SYNC_GROUPS
+            );
+          }
+        )
+      );
 
       // // ActivatePanel event trigger for when a segmentation or measurement is added.
       // // Do not force activation so as to respect the state the user may have left the UI in.
@@ -286,8 +322,10 @@ function modeFactory({ modeConfiguration }) {
       },
     ],
     extensions: extensionDependencies,
-    // Default protocol gets self-registered by default in the init
-    hangingProtocol: 'default',
+    // Temporal comparison wins when a prior study is present (scores 1000 vs default's 0).
+    // When only one study is loaded the required prior rule fails → score 0 → ProtocolEngine
+    // falls back to 'default' automatically.
+    hangingProtocol: ['@ohif/hpTemporalComparison', 'default'],
     // Order is important in sop class handlers when two handlers both use
     // the same sop class under different situations.  In that case, the more
     // general handler needs to come last.  For this case, the dicomvideo must
